@@ -490,7 +490,10 @@
     const tabRegister = document.getElementById('tab-auth-register');
     const loginForm = document.getElementById('login-form');
     const registerForm = document.getElementById('register-form');
+    const forgotPanel = document.getElementById('forgot-panel');
+    const forgotEmailForm = document.getElementById('forgot-email-form');
     const forgotForm = document.getElementById('forgot-form');
+    const forgotManualDetails = document.getElementById('forgot-manual-details');
     const feedback = document.getElementById('auth-feedback');
 
     function showFeedback(msg, isError = true) {
@@ -522,8 +525,8 @@
         loginForm?.classList.add('flex');
         registerForm?.classList.add('hidden');
         registerForm?.classList.remove('flex');
-        forgotForm?.classList.add('hidden');
-        forgotForm?.classList.remove('flex');
+        forgotPanel?.classList.add('hidden');
+        forgotPanel?.classList.remove('flex');
       } else if (effectiveMode === 'register') {
         tabRegister?.classList.add('bg-light-surface-container-lowest', 'text-light-on-surface', 'font-bold', 'shadow-xs');
         tabRegister?.classList.remove('text-light-on-surface-variant', 'font-medium');
@@ -533,19 +536,23 @@
         registerForm?.classList.add('flex');
         loginForm?.classList.add('hidden');
         loginForm?.classList.remove('flex');
-        forgotForm?.classList.add('hidden');
-        forgotForm?.classList.remove('flex');
+        forgotPanel?.classList.add('hidden');
+        forgotPanel?.classList.remove('flex');
       } else {
-        forgotForm?.classList.remove('hidden');
-        forgotForm?.classList.add('flex');
+        forgotPanel?.classList.remove('hidden');
+        forgotPanel?.classList.add('flex');
         loginForm?.classList.add('hidden');
         loginForm?.classList.remove('flex');
         registerForm?.classList.add('hidden');
         registerForm?.classList.remove('flex');
         const loginIdVal = document.getElementById('login-identifier')?.value.trim();
         const forgotEmailInp = document.getElementById('forgot-email');
+        const forgotManualEmailInp = document.getElementById('forgot-manual-email');
         if (forgotEmailInp && loginIdVal && !forgotEmailInp.value) {
           forgotEmailInp.value = loginIdVal;
+        }
+        if (forgotManualEmailInp && loginIdVal && !forgotManualEmailInp.value) {
+          forgotManualEmailInp.value = loginIdVal;
         }
       }
     }
@@ -569,11 +576,46 @@
     bindPasswordToggle('toggle-forgot-rec-key', 'forgot-recovery-key', 18);
     bindPasswordToggle('toggle-forgot-new-pass', 'forgot-new-password', 17);
 
+    if (forgotManualDetails) {
+      forgotManualDetails.addEventListener('toggle', () => {
+        if (!forgotManualDetails.open) return;
+        const emailVal = document.getElementById('forgot-email')?.value.trim();
+        const manualInp = document.getElementById('forgot-manual-email');
+        if (manualInp && emailVal && !manualInp.value) manualInp.value = emailVal;
+      });
+    }
+
+    if (forgotEmailForm) {
+      forgotEmailForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (!window.AuthManager) return;
+        const email = document.getElementById('forgot-email')?.value.trim();
+        const btn = document.getElementById('btn-forgot-send-email');
+        if (btn) {
+          btn.disabled = true;
+          btn.textContent = 'Enviando enlace...';
+        }
+        try {
+          const res = await window.AuthManager.sendPasswordResetEmailLink(email);
+          showFeedback(res.message, !res.success);
+          if (res.success) {
+            const loginIdInp = document.getElementById('login-identifier');
+            if (loginIdInp && res.email) loginIdInp.value = res.email;
+          }
+        } finally {
+          if (btn) {
+            btn.disabled = false;
+            btn.textContent = 'Enviar enlace a mi correo';
+          }
+        }
+      });
+    }
+
     if (forgotForm) {
       forgotForm.addEventListener('submit', async (e) => {
         e.preventDefault();
         if (!window.AuthManager) return;
-        const email = document.getElementById('forgot-email')?.value.trim();
+        const email = document.getElementById('forgot-manual-email')?.value.trim() || document.getElementById('forgot-email')?.value.trim();
         const recoveryKey = document.getElementById('forgot-recovery-key')?.value.trim();
         const newPassword = document.getElementById('forgot-new-password')?.value.trim();
         const confirmPassword = document.getElementById('forgot-confirm-password')?.value.trim();
@@ -590,6 +632,7 @@
           const res = await window.AuthManager.recoverPassword({ identifier: email, recoveryKey, newPassword });
           if (res.success) {
             forgotForm.reset();
+            forgotEmailForm?.reset();
             const loginIdInp = document.getElementById('login-identifier');
             if (loginIdInp && res.email) loginIdInp.value = res.email;
             setAuthMode('login', true);
@@ -600,7 +643,7 @@
         } finally {
           if (btn) {
             btn.disabled = false;
-            btn.textContent = 'Restablecer Contraseña';
+            btn.textContent = 'Restablecer con llave o código';
           }
         }
       });
@@ -644,7 +687,7 @@
         projWrap.classList.toggle('hidden', !needVerify);
         projWrap.classList.toggle('flex', needVerify);
       }
-      if (!canSetup && (!forgotForm || forgotForm.classList.contains('hidden'))) {
+      if (!canSetup && (!forgotPanel || forgotPanel.classList.contains('hidden'))) {
         setAuthMode('login', !feedback?.classList.contains('hidden'));
       }
     }
@@ -659,8 +702,8 @@
           authModal.classList.add('flex');
         }
       } else {
-        forgotForm?.classList.add('hidden');
-        forgotForm?.classList.remove('flex');
+        forgotPanel?.classList.add('hidden');
+        forgotPanel?.classList.remove('flex');
         if (appShell) appShell.classList.remove('hidden');
         if (authModal) {
           authModal.classList.add('hidden');
@@ -737,6 +780,8 @@
         if (li) li.value = '';
         if (lp) lp.value = '';
         forgotForm?.reset();
+        forgotEmailForm?.reset();
+        if (forgotManualDetails) forgotManualDetails.open = false;
         setAuthMode('login');
         clearFeedback();
         if (secModal) {
@@ -760,7 +805,18 @@
 
     function updateRecoveryStatusUI() {
       const badge = document.getElementById('sec-recovery-status-badge');
+      const form = document.getElementById('sec-recovery-phrase-form');
       if (!badge || !window.AuthManager) return;
+      const cur = window.AuthManager.getCurrentUser();
+      const users = window.AuthManager.getUsers();
+      const fullUser = cur ? users.find(u => u.id === cur.id || (u.email || '').toLowerCase() === (cur.email || '').toLowerCase()) : null;
+      const linked = Boolean(fullUser && fullUser.firebaseAuthLinked);
+      if (form) form.classList.toggle('hidden', linked);
+      if (linked) {
+        badge.textContent = '✅ Correo de recuperación activo';
+        badge.className = 'inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-label font-semibold bg-success-container text-on-success-container';
+        return;
+      }
       const configured = window.AuthManager.hasPersonalRecoveryKey();
       badge.textContent = configured ? '✅ Llave personal configurada' : 'Pendiente de configurar';
       badge.className = configured
@@ -834,8 +890,8 @@
               <button type="button" class="sec-toggle-user-btn px-2 py-1 rounded border border-light-outline-variant text-xs font-label hover:bg-light-surface-container" data-uid="${u.id}" data-next="${!isActive}">
                 ${isActive ? 'Bloquear' : 'Activar'}
               </button>
-              <button type="button" class="sec-reset-pass-btn px-2 py-1 rounded border border-light-outline-variant text-xs font-label text-light-primary hover:bg-light-secondary-container/40" data-uid="${u.id}" data-name="${u.name}">
-                Clave
+              <button type="button" class="sec-reset-pass-btn px-2 py-1 rounded border border-light-outline-variant text-xs font-label text-light-primary hover:bg-light-secondary-container/40" data-uid="${u.id}" data-name="${u.name}" data-linked="${u.firebaseAuthLinked ? 'true' : 'false'}">
+                ${u.firebaseAuthLinked ? 'Correo clave' : 'Clave'}
               </button>
               <button type="button" class="sec-del-user-btn p-1 rounded text-red-500 hover:bg-red-50" data-uid="${u.id}" data-name="${u.name}" title="Eliminar usuario">
                 <span class="material-symbols-outlined text-[16px]">delete</span>
@@ -862,6 +918,12 @@
       });
       tbody.querySelectorAll('.sec-reset-pass-btn').forEach(btn => {
         btn.addEventListener('click', async () => {
+          if (btn.dataset.linked === 'true') {
+            if (!confirm(`¿Enviar enlace para restablecer contraseña al correo de ${btn.dataset.name}?`)) return;
+            const res = await window.AuthManager.adminUpdateUser(btn.dataset.uid, { sendResetEmail: true });
+            alert((res.success ? '✅ ' : '⚠️ ') + res.message);
+            return;
+          }
           const np = prompt(`Ingresa nueva contraseña (mínimo 6 caracteres) para ${btn.dataset.name}:`);
           if (!np) return;
           const res = await window.AuthManager.adminUpdateUser(btn.dataset.uid, { newPassword: np });

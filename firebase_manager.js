@@ -318,7 +318,9 @@ window.MotoData = {
         await Promise.all(firebase.apps.map(app => app.delete().catch(() => {})));
       }
       firebase.initializeApp(config);
+      this.firebaseConfig = config;
       this.db = firebase.firestore();
+      this.auth = (typeof firebase.auth === 'function') ? firebase.auth() : null;
 
       // Habilitar long polling automático para sortear restricciones de red o proxies en Windows
       try {
@@ -1677,6 +1679,53 @@ window.AuthManager = {
     } catch (e) {}
   },
 
+  _getAuth() {
+    if (window.MotoData && window.MotoData.auth) return window.MotoData.auth;
+    if (typeof firebase !== 'undefined' && typeof firebase.auth === 'function' && firebase.apps && firebase.apps.length > 0) {
+      return firebase.auth();
+    }
+    return null;
+  },
+
+  _isAuthNotEnabledError(err) {
+    const code = String((err && err.code) || '');
+    return code === 'auth/operation-not-allowed' || code === 'auth/configuration-not-found';
+  },
+
+  _isInvalidCredentialError(err) {
+    const code = String((err && err.code) || '');
+    return code === 'auth/wrong-password' || code === 'auth/invalid-credential' || code === 'auth/invalid-login-credentials';
+  },
+
+  _stripLegacyHash(u) {
+    if (!u) return;
+    u.firebaseAuthLinked = true;
+    delete u.passwordHash;
+    delete u.salt;
+  },
+
+  async _createAuthUserSecondary(email, password) {
+    const cfg = window.MotoData && window.MotoData.firebaseConfig;
+    if (typeof firebase === 'undefined' || typeof firebase.initializeApp !== 'function' || !cfg) {
+      return { handled: false };
+    }
+    const helperName = 'mc-user-helper-' + Date.now() + '-' + Math.floor(Math.random() * 1000);
+    let secApp = null;
+    try {
+      secApp = firebase.initializeApp(cfg, helperName);
+      await secApp.auth().createUserWithEmailAndPassword(email, password);
+      return { handled: true, success: true };
+    } catch (err) {
+      if (this._isAuthNotEnabledError(err)) return { handled: false };
+      return { handled: true, success: false, error: err };
+    } finally {
+      if (secApp) {
+        try { await secApp.auth().signOut(); } catch (e) {}
+        try { await secApp.delete(); } catch (e) {}
+      }
+    }
+  },
+
   async login(identifier, password, remember = true) {
     const blockedMsg = this._getLockBlockedMessage();
     if (blockedMsg) return { success: false, message: blockedMsg };
@@ -1692,9 +1741,8 @@ window.AuthManager = {
 
     const id = (identifier || '').trim().toLowerCase();
     const pass = (password || '').trim();
-    const user = users.find(u => (u.email || '').toLowerCase() === id || (u.username || '').toLowerCase() === id);
-
-    if (!user || !this.verifyPassword(pass, user.passwordHash, user.salt)) {
+    const idx = users.findIndex(u => (u.email || '').toLowerCase() === id || (u.username || '').toLowerCase() === id);
+    if (idx === -1) {
       const fail = this._recordFailedAttempt();
       if (fail.lockedUntil) {
         return { success: false, message: 'Cuenta temporalmente bloqueada 30 segundos por seguridad (5 intentos fallidos).' };
@@ -1702,8 +1750,80 @@ window.AuthManager = {
       return { success: false, message: `Correo/usuario o contraseña incorrectos (${fail.attempts}/5).` };
     }
 
+    const user = users[idx];
     if (user.active === false) {
       return { success: false, message: 'Este usuario está desactivado. Contacta al Administrador Principal.' };
+    }
+
+    const auth = this._getAuth();
+    let authenticated = false;
+    let shouldPersistUsers = false;
+
+    if (auth && user.email) {
+      try {
+        if (typeof firebase !== 'undefined' && firebase.auth && firebase.auth.Auth && firebase.auth.Auth.Persistence) {
+          await auth.setPersistence(remember ? firebase.auth.Auth.Persistence.LOCAL : firebase.auth.Auth.Persistence.SESSION);
+        }
+      } catch (pe) {}
+
+      try {
+        await auth.signInWithEmailAndPassword(user.email, pass);
+        authenticated = true;
+        if (!user.firebaseAuthLinked || user.passwordHash || user.salt) {
+          this._stripLegacyHash(user);
+          shouldPersistUsers = true;
+        }
+      } catch (err) {
+        if (this._isAuthNotEnabledError(err)) {
+          if (user.firebaseAuthLinked) {
+            return { success: false, message: 'Firebase Authentication está desactivado. Habilita "Correo electrónico/contraseña" en Firebase Console.' };
+          }
+          // Fallback temporal mientras no se habilite Email/Password en Firebase Console
+          authenticated = this.verifyPassword(pass, user.passwordHash, user.salt);
+        } else if (err && err.code === 'auth/too-many-requests') {
+          return { success: false, message: 'Firebase bloqueó temporalmente los intentos por seguridad. Espera unos minutos o usa "¿Olvidaste tu contraseña?".' };
+        } else if ((err && (err.code === 'auth/user-not-found' || this._isInvalidCredentialError(err))) &&
+                   !user.firebaseAuthLinked && user.passwordHash && user.salt &&
+                   this.verifyPassword(pass, user.passwordHash, user.salt)) {
+          // Migración transparente: usuario legacy con clave válida -> crear en Firebase Auth
+          try {
+            await auth.createUserWithEmailAndPassword(user.email, pass);
+            this._stripLegacyHash(user);
+            shouldPersistUsers = true;
+            authenticated = true;
+          } catch (migErr) {
+            if (this._isAuthNotEnabledError(migErr)) {
+              authenticated = true;
+            } else if (migErr && migErr.code === 'auth/email-already-in-use') {
+              // La cuenta ya existe en Firebase Auth (p. ej. cambió su clave por correo) -> rechazar hash viejo
+              this._stripLegacyHash(user);
+              shouldPersistUsers = true;
+              authenticated = false;
+            } else {
+              return { success: false, message: 'No se pudo migrar la cuenta a Firebase Authentication: ' + ((migErr && migErr.message) || 'error desconocido') };
+            }
+          }
+        } else {
+          authenticated = false;
+        }
+      }
+    } else if (!user.firebaseAuthLinked) {
+      authenticated = this.verifyPassword(pass, user.passwordHash, user.salt);
+    } else {
+      return { success: false, message: 'Firebase Authentication no está disponible. Verifica tu conexión a internet y recarga la página.' };
+    }
+
+    if (shouldPersistUsers) {
+      this._saveUsersLocal(users);
+      await this._pushUsersToCloud(users);
+    }
+
+    if (!authenticated) {
+      const fail = this._recordFailedAttempt();
+      if (fail.lockedUntil) {
+        return { success: false, message: 'Cuenta temporalmente bloqueada 30 segundos por seguridad (5 intentos fallidos).' };
+      }
+      return { success: false, message: `Correo/usuario o contraseña incorrectos (${fail.attempts}/5).` };
     }
 
     this._setLockState({ attempts: 0, lockedUntil: 0 });
@@ -1713,6 +1833,79 @@ window.AuthManager = {
       await window.MotoData.onAuthenticatedLogin(safeUser);
     }
     return { success: true, user: safeUser };
+  },
+
+  async sendPasswordResetEmailLink(identifier) {
+    const blockedMsg = this._getLockBlockedMessage();
+    if (blockedMsg) return { success: false, message: blockedMsg };
+
+    const id = String(identifier || '').trim().toLowerCase();
+    if (!id) {
+      return { success: false, message: 'Ingresa el correo electrónico de tu cuenta.' };
+    }
+
+    if (window.MotoData && window.MotoData.db) {
+      await this.syncSecurityWithCloud();
+    }
+
+    const users = this.getUsers();
+    const user = users.find(u => (u.email || '').toLowerCase() === id || (u.username || '').toLowerCase() === id);
+    const auth = this._getAuth();
+    if (!auth) {
+      return { success: false, message: 'Firebase Authentication no está cargado. Verifica tu conexión a internet y recarga la página.' };
+    }
+
+    if (user && user.active === false) {
+      return { success: false, message: 'Esta cuenta está desactivada. Contacta al Administrador Principal.' };
+    }
+
+    const targetEmail = user ? String(user.email || '').toLowerCase() : id;
+    if (!targetEmail.includes('@')) {
+      return { success: false, message: 'Ingresa un correo electrónico válido (ej. tu-correo@gmail.com).' };
+    }
+
+    if (!user) {
+      this._recordFailedAttempt();
+      return {
+        success: true,
+        email: targetEmail,
+        message: 'Si ese correo corresponde a una cuenta autorizada, recibirás un enlace para restablecer tu contraseña. Revisa tu bandeja de entrada y spam.'
+      };
+    }
+
+    try {
+      auth.languageCode = 'es';
+      await auth.sendPasswordResetEmail(targetEmail);
+      this._setLockState({ attempts: 0, lockedUntil: 0 });
+      return {
+        success: true,
+        email: targetEmail,
+        message: `📧 Enviamos un enlace para restablecer tu contraseña a ${targetEmail}. Revisa tu bandeja de entrada y la carpeta de spam.`
+      };
+    } catch (err) {
+      const code = String((err && err.code) || '');
+      if (this._isAuthNotEnabledError(err)) {
+        return {
+          success: false,
+          code,
+          message: 'Falta habilitar el correo en Firebase Console: ve a console.firebase.google.com → proyecto motocontrol-flota → Authentication → Sign-in method → habilita "Correo electrónico/contraseña" y guarda.'
+        };
+      }
+      if (code === 'auth/user-not-found') {
+        return {
+          success: false,
+          code,
+          message: 'Este correo aún no está registrado en Firebase Authentication. Entra a Firebase Console → Authentication → Users → Agregar usuario con ese correo y tu nueva clave (solo una vez), o usa la opción manual con código temporal.'
+        };
+      }
+      if (code === 'auth/too-many-requests') {
+        return { success: false, code, message: 'Se solicitaron demasiados correos seguidos. Espera unos minutos antes de reintentar.' };
+      }
+      if (code === 'auth/invalid-email') {
+        return { success: false, code, message: 'El correo electrónico registrado no es válido.' };
+      }
+      return { success: false, code, message: 'No se pudo enviar el correo: ' + ((err && err.message) || code || 'error desconocido') };
+    }
   },
 
   async registerInitialOwner({ name, email, password, recoveryKey, projectVerify }) {
@@ -1748,7 +1941,23 @@ window.AuthManager = {
       }
     }
 
-    const salt = this.generateSalt();
+    const auth = this._getAuth();
+    let firebaseAuthLinked = false;
+    if (auth) {
+      try {
+        await auth.createUserWithEmailAndPassword(cleanEmail, cleanPass);
+        firebaseAuthLinked = true;
+      } catch (err) {
+        if (!this._isAuthNotEnabledError(err)) {
+          if (err && err.code === 'auth/email-already-in-use') {
+            return { success: false, message: 'Ese correo ya existe en Firebase Authentication. Inicia sesión o usa "¿Olvidaste tu contraseña?".' };
+          }
+          return { success: false, message: 'No se pudo crear la cuenta en Firebase Authentication: ' + ((err && err.message) || 'error') };
+        }
+      }
+    }
+
+    const salt = firebaseAuthLinked ? '' : this.generateSalt();
     const recSalt = cleanRecKey ? this.generateSalt() : '';
     const ownerUser = {
       id: 'usr-' + Date.now(),
@@ -1757,8 +1966,7 @@ window.AuthManager = {
       email: cleanEmail,
       roleKey: 'owner',
       role: this.ROLE_DEFS.owner.label,
-      salt: salt,
-      passwordHash: this.hashPassword(cleanPass, salt),
+      ...(firebaseAuthLinked ? { firebaseAuthLinked: true } : { salt: salt, passwordHash: this.hashPassword(cleanPass, salt) }),
       ...(cleanRecKey ? { recoverySalt: recSalt, recoveryHash: this.hashPassword(cleanRecKey, recSalt), recoveryUpdatedAt: new Date().toISOString() } : {}),
       active: true,
       createdAt: new Date().toISOString()
@@ -1798,7 +2006,20 @@ window.AuthManager = {
     }
 
     const rk = roleKey === 'admin' ? 'admin' : 'operator';
-    const salt = this.generateSalt();
+    const secRes = await this._createAuthUserSecondary(cleanEmail, cleanPass);
+    let firebaseAuthLinked = false;
+    if (secRes.handled) {
+      if (!secRes.success) {
+        const err = secRes.error;
+        if (err && err.code === 'auth/email-already-in-use') {
+          return { success: false, message: 'Ese correo ya existe en Firebase Authentication. Usa otro correo.' };
+        }
+        return { success: false, message: 'No se pudo registrar en Firebase Authentication: ' + ((err && err.message) || 'error') };
+      }
+      firebaseAuthLinked = true;
+    }
+
+    const salt = firebaseAuthLinked ? '' : this.generateSalt();
     const newUser = {
       id: 'usr-' + Date.now() + '-' + Math.floor(Math.random() * 100),
       name: cleanName,
@@ -1806,8 +2027,7 @@ window.AuthManager = {
       email: cleanEmail,
       roleKey: rk,
       role: this.ROLE_DEFS[rk].label,
-      salt: salt,
-      passwordHash: this.hashPassword(cleanPass, salt),
+      ...(firebaseAuthLinked ? { firebaseAuthLinked: true } : { salt: salt, passwordHash: this.hashPassword(cleanPass, salt) }),
       active: true,
       createdAt: new Date().toISOString()
     };
@@ -1838,7 +2058,17 @@ window.AuthManager = {
     if (typeof updates.active === 'boolean' && users[idx].roleKey !== 'owner') {
       users[idx].active = updates.active;
     }
+    if (updates.sendResetEmail) {
+      return this.sendPasswordResetEmailLink(users[idx].email);
+    }
     if (updates.newPassword) {
+      if (users[idx].firebaseAuthLinked) {
+        return {
+          success: false,
+          needsEmailReset: true,
+          message: 'Esta cuenta usa Firebase Authentication. Pulsa "Enviar correo" para mandarle un enlace de restablecimiento.'
+        };
+      }
       const np = String(updates.newPassword).trim();
       if (np.length < 6) return { success: false, message: 'La nueva contraseña debe tener mínimo 6 caracteres.' };
       const salt = this.generateSalt();
@@ -1881,6 +2111,32 @@ window.AuthManager = {
     const users = this.getUsers();
     const idx = users.findIndex(u => u.id === cur.id || u.email === cur.email);
     if (idx === -1) return { success: false, message: 'Usuario no encontrado.' };
+    if (users[idx].firebaseAuthLinked) {
+      const auth = this._getAuth();
+      if (!auth || !auth.currentUser) {
+        return { success: false, message: 'Vuelve a iniciar sesión (o usa "¿Olvidaste tu contraseña?") para cambiar tu clave.' };
+      }
+      try {
+        if (typeof firebase !== 'undefined' && firebase.auth && firebase.auth.EmailAuthProvider) {
+          const cred = firebase.auth.EmailAuthProvider.credential(auth.currentUser.email || users[idx].email, String(currentPassword || '').trim());
+          await auth.currentUser.reauthenticateWithCredential(cred);
+        }
+        await auth.currentUser.updatePassword(np);
+      } catch (err) {
+        const code = String((err && err.code) || '');
+        if (this._isInvalidCredentialError(err)) {
+          return { success: false, message: 'La contraseña actual ingresada es incorrecta.' };
+        }
+        if (code === 'auth/requires-recent-login') {
+          return { success: false, message: 'Por seguridad cierra sesión, vuelve a entrar e intenta cambiar tu clave nuevamente.' };
+        }
+        return { success: false, message: 'No se pudo actualizar la contraseña: ' + ((err && err.message) || code || 'error') };
+      }
+      if (window.MotoData && window.MotoData.logAudit) {
+        window.MotoData.logAudit('Edición', 'Seguridad', `Cambió su contraseña en Firebase Auth (${cur.name})`);
+      }
+      return { success: true };
+    }
     if (!this.verifyPassword(String(currentPassword || '').trim(), users[idx].passwordHash, users[idx].salt)) {
       return { success: false, message: 'La contraseña actual ingresada es incorrecta.' };
     }
@@ -1937,6 +2193,9 @@ window.AuthManager = {
     const users = this.getUsers();
     const idx = users.findIndex(u => u.id === cur.id || u.email === cur.email);
     if (idx === -1) return { success: false, message: 'Usuario no encontrado.' };
+    if (users[idx].firebaseAuthLinked) {
+      return { success: false, message: 'Tu cuenta ya usa recuperación por enlace de correo (Firebase Authentication).' };
+    }
     if (!this.verifyPassword(String(currentPassword || '').trim(), users[idx].passwordHash, users[idx].salt)) {
       return { success: false, message: 'La contraseña actual ingresada es incorrecta.' };
     }
@@ -1986,6 +2245,12 @@ window.AuthManager = {
     const targetUser = users[idx];
     if (targetUser.active === false) {
       return { success: false, message: 'Esta cuenta está desactivada. Contacta al Administrador Principal.' };
+    }
+    if (targetUser.firebaseAuthLinked) {
+      return {
+        success: false,
+        message: 'Esta cuenta usa Firebase Authentication. Usa la opción "Enviar enlace a mi correo" arriba para restablecer tu contraseña.'
+      };
     }
 
     let verified = false;
@@ -2045,6 +2310,10 @@ window.AuthManager = {
     const cur = this.getCurrentUser();
     if (cur && window.MotoData && typeof window.MotoData.logAudit === 'function') {
       window.MotoData.logAudit('Cierre de sesión', 'Seguridad', `Cerró sesión ${cur.name}`);
+    }
+    const auth = this._getAuth();
+    if (auth && typeof auth.signOut === 'function') {
+      auth.signOut().catch(() => {});
     }
     this._clearSessionStorage();
     if (window.MotoData && typeof window.MotoData.onLogout === 'function') {

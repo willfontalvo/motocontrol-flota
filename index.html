@@ -139,8 +139,9 @@
       to { opacity: 1; transform: translateY(0); }
     }
   </style>
-<!-- Firebase App & Firestore SDKs (v9 Compat for universal standalone browser support) -->
+<!-- Firebase App, Auth & Firestore SDKs (v9 Compat for universal standalone browser support) -->
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
 </head>
 <body class="bg-light-surface text-light-on-surface font-body antialiased min-h-screen">
@@ -2615,31 +2616,46 @@ Registrar Administrador Principal y Bloquear Acceso
 </button>
 </form>
 
-<!-- Formulario Recuperar Contraseña -->
-<form autocomplete="off" class="hidden flex-col gap-gutter-sm" id="forgot-form">
+<!-- Panel Recuperar Contraseña (Enlace real por correo + respaldo manual) -->
+<div class="hidden flex-col gap-gutter-sm" id="forgot-panel">
+<form autocomplete="off" class="flex flex-col gap-gutter-sm" id="forgot-email-form">
 <div class="p-2.5 rounded bg-light-secondary-container/40 border border-light-primary/30 text-xs font-body text-light-on-surface">
-<strong>Recuperación segura de acceso:</strong> Ingresa tu correo/usuario, tu llave de recuperación personal (o código temporal de Firebase Console si eres el Administrador Principal) y define una nueva contraseña.
+<strong>Recuperar por correo:</strong> Ingresa tu correo registrado y te enviaremos un <strong>enlace para restablecer tu contraseña</strong> directamente a tu bandeja de entrada.
 </div>
 <label class="flex flex-col gap-1">
-<span class="font-label text-label-sm text-light-on-surface font-semibold">Correo electrónico o Usuario *</span>
+<span class="font-label text-label-sm text-light-on-surface font-semibold">Correo electrónico registrado *</span>
 <div class="relative">
 <span class="material-symbols-outlined text-[18px] text-light-on-surface-variant absolute left-3 top-1/2 -translate-y-1/2">mail</span>
-<input autocomplete="username" class="w-full pl-9 pr-3 py-2 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-body text-body-md focus:border-light-primary focus:ring-light-primary" id="forgot-email" placeholder="tu-correo@ejemplo.com" required="" type="text"/>
+<input autocomplete="email" class="w-full pl-9 pr-3 py-2.5 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-body text-body-md focus:border-light-primary focus:ring-light-primary" id="forgot-email" placeholder="tu-correo@ejemplo.com" required="" type="email"/>
 </div>
 </label>
+<button class="w-full py-2.5 rounded bg-light-primary text-light-on-primary font-label text-label-md font-bold hover:bg-light-primary-container transition-colors shadow-sm mt-0.5" id="btn-forgot-send-email" type="submit">
+Enviar enlace a mi correo
+</button>
+<p class="text-[11px] font-body text-light-outline text-center">
+Revisa también tu carpeta de spam o correo no deseado si no llega en 1 minuto.
+</p>
+</form>
+
+<details class="rounded border border-light-outline-variant bg-light-surface-container-low p-2.5 text-[11px] font-body text-light-on-surface-variant" id="forgot-manual-details">
+<summary class="cursor-pointer font-label font-semibold text-light-on-surface select-none">¿Usar llave personal o código temporal de Firebase Console?</summary>
+<form autocomplete="off" class="flex flex-col gap-2.5 mt-2.5 pt-2.5 border-t border-light-outline-variant/70" id="forgot-form">
 <label class="flex flex-col gap-1">
-<span class="font-label text-label-sm text-light-on-surface font-semibold">Llave de recuperación / Código temporal *</span>
+<span class="font-label text-label-xs text-light-on-surface font-semibold">Correo electrónico o Usuario *</span>
+<input autocomplete="username" class="w-full px-3 py-2 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-body text-body-sm focus:border-light-primary focus:ring-light-primary" id="forgot-manual-email" placeholder="tu-correo@ejemplo.com" required="" type="text"/>
+</label>
+<label class="flex flex-col gap-1">
+<span class="font-label text-label-xs text-light-on-surface font-semibold">Llave de recuperación / Código temporal *</span>
 <div class="relative">
-<span class="material-symbols-outlined text-[18px] text-light-on-surface-variant absolute left-3 top-1/2 -translate-y-1/2">vpn_key</span>
-<input class="w-full pl-9 pr-10 py-2 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-mono text-mono-sm focus:border-light-primary focus:ring-light-primary" id="forgot-recovery-key" placeholder="Tu llave personal o código de emergencia" required="" type="password"/>
-<button aria-label="Mostrar u ocultar llave de recuperación" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-light-on-surface-variant hover:text-light-on-surface p-1" id="toggle-forgot-rec-key" type="button">
-<span class="material-symbols-outlined text-[18px]">visibility</span>
+<input class="w-full pl-3 pr-9 py-2 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-mono text-mono-sm focus:border-light-primary focus:ring-light-primary" id="forgot-recovery-key" placeholder="Tu llave personal o código de emergencia" required="" type="password"/>
+<button aria-label="Mostrar u ocultar llave de recuperación" class="absolute right-2 top-1/2 -translate-y-1/2 text-light-on-surface-variant hover:text-light-on-surface p-1" id="toggle-forgot-rec-key" type="button">
+<span class="material-symbols-outlined text-[17px]">visibility</span>
 </button>
 </div>
 </label>
-<div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+<div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
 <label class="flex flex-col gap-1">
-<span class="font-label text-label-sm text-light-on-surface font-semibold">Nueva contraseña (mín. 6) *</span>
+<span class="font-label text-label-xs text-light-on-surface font-semibold">Nueva contraseña (mín. 6) *</span>
 <div class="relative">
 <input class="w-full pl-3 pr-9 py-2 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-mono text-mono-sm focus:border-light-primary focus:ring-light-primary" id="forgot-new-password" placeholder="Mín. 6 caracteres" required="" type="password"/>
 <button aria-label="Mostrar u ocultar nueva contraseña" class="absolute right-2 top-1/2 -translate-y-1/2 text-light-on-surface-variant hover:text-light-on-surface p-1" id="toggle-forgot-new-pass" type="button">
@@ -2648,24 +2664,24 @@ Registrar Administrador Principal y Bloquear Acceso
 </div>
 </label>
 <label class="flex flex-col gap-1">
-<span class="font-label text-label-sm text-light-on-surface font-semibold">Confirmar contraseña *</span>
+<span class="font-label text-label-xs text-light-on-surface font-semibold">Confirmar contraseña *</span>
 <input class="w-full px-3 py-2 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-mono text-mono-sm focus:border-light-primary focus:ring-light-primary" id="forgot-confirm-password" placeholder="Repite la clave" required="" type="password"/>
 </label>
 </div>
-<button class="w-full py-2.5 rounded bg-light-primary text-light-on-primary font-label text-label-md font-bold hover:bg-light-primary-container transition-colors shadow-sm mt-1" id="btn-forgot-submit" type="submit">
-Restablecer Contraseña
+<button class="w-full py-2 rounded bg-light-secondary text-light-on-secondary font-label text-label-sm font-bold hover:opacity-90 transition-opacity" id="btn-forgot-submit" type="submit">
+Restablecer con llave o código
 </button>
-<details class="rounded border border-light-outline-variant bg-light-surface-container-low p-2.5 text-[11px] font-body text-light-on-surface-variant">
-<summary class="cursor-pointer font-label font-semibold text-light-on-surface select-none">¿No configuraste tu llave de recuperación personal?</summary>
-<ul class="list-disc pl-4 mt-1.5 space-y-1">
-<li><strong>Co-Administradores y Operadores:</strong> solicita al <strong>Administrador Principal</strong> asignar una nueva clave desde <em>Seguridad → Usuarios y Roles → Clave</em>.</li>
-<li><strong>Administrador Principal:</strong> entra a <strong>Firebase Console → Firestore (<code>motocontrol_app</code>)</strong>, crea el documento <code>recovery_override</code> con el campo <code>code</code> (mín. 4 caracteres, temporal) e ingrésalo arriba; se eliminará automáticamente tras usarse.</li>
+<ul class="list-disc pl-4 space-y-1 text-[10.5px]">
+<li><strong>Co-Administradores / Operadores:</strong> solicita al Administrador Principal enviarte un correo o cambiar tu clave desde <em>Seguridad → Usuarios y Roles</em>.</li>
+<li><strong>Administrador Principal:</strong> en <strong>Firebase Console → Firestore (<code>motocontrol_app</code>)</strong>, crea el documento <code>recovery_override</code> con el campo <code>code</code> (mín. 4 caracteres, temporal) e ingrésalo arriba; se borrará al usarse.</li>
 </ul>
+</form>
 </details>
+
 <button class="w-full py-2 rounded border border-light-outline-variant text-light-on-surface font-label text-label-sm font-semibold hover:bg-light-surface-container-low transition-colors" id="btn-back-to-login" type="button">
 Volver al Inicio de Sesión
 </button>
-</form>
+</div>
 
 </div>
 </div>
