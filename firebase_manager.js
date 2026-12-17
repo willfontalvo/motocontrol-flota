@@ -1914,6 +1914,34 @@ window.AuthManager = {
       return { success: false, message: 'Ingresa tu correo/usuario y contraseña.' };
     }
 
+    const auth = this._getAuth();
+    let firebaseSignedIn = false;
+    let authNotEnabled = false;
+    let firebaseAuthError = null;
+
+    // 1. Si es correo y Firebase Auth está disponible, autenticar PRIMERO
+    //    para que request.auth != null esté activo bajo firestore.rules.
+    if (auth && id.includes('@')) {
+      try {
+        if (typeof firebase !== 'undefined' && firebase.auth && firebase.auth.Auth && firebase.auth.Auth.Persistence) {
+          await auth.setPersistence(remember ? firebase.auth.Auth.Persistence.LOCAL : firebase.auth.Auth.Persistence.SESSION);
+        }
+      } catch (pe) {}
+      try {
+        await auth.signInWithEmailAndPassword(id, pass);
+        firebaseSignedIn = true;
+      } catch (err) {
+        if (this._isAuthNotEnabledError(err)) {
+          authNotEnabled = true;
+        } else if (err && err.code === 'auth/too-many-requests') {
+          return { success: false, message: 'Firebase bloqueó temporalmente los intentos por seguridad. Espera unos minutos o usa "¿Olvidaste tu contraseña?".' };
+        } else {
+          firebaseAuthError = err;
+        }
+      }
+    }
+
+    // 2. Leer membresías y usuarios (si firebaseSignedIn === true ya tenemos request.auth activo)
     let memberships = [];
     if (window.MotoData && window.MotoData.db) {
       if (id.includes('@')) {
@@ -1934,6 +1962,13 @@ window.AuthManager = {
     }
 
     if (memberships.length === 0) {
+      if (firebaseSignedIn && auth) {
+        try { await auth.signOut(); } catch (e) {}
+        return {
+          success: false,
+          message: 'Tu correo ingresó en Firebase Authentication, pero aún no está vinculado a ninguna flota. Verifica que coincida con el correo registrado o pulsa "Crear Cuenta".'
+        };
+      }
       const fail = this._recordFailedAttempt();
       if (fail.lockedUntil) {
         return { success: false, message: 'Cuenta temporalmente bloqueada 30 segundos por seguridad (5 intentos fallidos).' };
@@ -1953,6 +1988,9 @@ window.AuthManager = {
     const users = this.getUsers(targetWsId);
     const idx = users.findIndex(u => (u.email || '').toLowerCase() === id || (u.username || '').toLowerCase() === id);
     if (idx === -1) {
+      if (firebaseSignedIn && auth) {
+        try { await auth.signOut(); } catch (e) {}
+      }
       const fail = this._recordFailedAttempt();
       if (fail.lockedUntil) {
         return { success: false, message: 'Cuenta temporalmente bloqueada 30 segundos por seguridad (5 intentos fallidos).' };
@@ -1962,38 +2000,55 @@ window.AuthManager = {
 
     const user = users[idx];
     if (user.active === false) {
+      if (firebaseSignedIn && auth) {
+        try { await auth.signOut(); } catch (e) {}
+      }
       return { success: false, message: 'Este usuario está desactivado en esta flota. Contacta al Administrador Principal.' };
     }
 
-    const auth = this._getAuth();
     let authenticated = false;
     let shouldPersistUsers = false;
 
-    if (auth && user.email) {
-      try {
-        if (typeof firebase !== 'undefined' && firebase.auth && firebase.auth.Auth && firebase.auth.Auth.Persistence) {
-          await auth.setPersistence(remember ? firebase.auth.Auth.Persistence.LOCAL : firebase.auth.Auth.Persistence.SESSION);
+    if (firebaseSignedIn) {
+      authenticated = true;
+      if (!user.firebaseAuthLinked || user.passwordHash || user.salt) {
+        this._stripLegacyHash(user);
+        shouldPersistUsers = true;
+      }
+    } else if (auth && user.email) {
+      // Caso A: el usuario escribió su username (no correo), intentar ahora con user.email
+      if (!id.includes('@')) {
+        try {
+          if (typeof firebase !== 'undefined' && firebase.auth && firebase.auth.Auth && firebase.auth.Auth.Persistence) {
+            await auth.setPersistence(remember ? firebase.auth.Auth.Persistence.LOCAL : firebase.auth.Auth.Persistence.SESSION);
+          }
+        } catch (pe) {}
+        try {
+          await auth.signInWithEmailAndPassword(user.email, pass);
+          authenticated = true;
+          if (!user.firebaseAuthLinked || user.passwordHash || user.salt) {
+            this._stripLegacyHash(user);
+            shouldPersistUsers = true;
+          }
+        } catch (err) {
+          if (this._isAuthNotEnabledError(err)) authNotEnabled = true;
+          else if (err && err.code === 'auth/too-many-requests') {
+            return { success: false, message: 'Firebase bloqueó temporalmente los intentos por seguridad. Espera unos minutos o usa "¿Olvidaste tu contraseña?".' };
+          } else firebaseAuthError = err;
         }
-      } catch (pe) {}
+      }
 
-      try {
-        await auth.signInWithEmailAndPassword(user.email, pass);
-        authenticated = true;
-        if (!user.firebaseAuthLinked || user.passwordHash || user.salt) {
-          this._stripLegacyHash(user);
-          shouldPersistUsers = true;
-        }
-      } catch (err) {
-        if (this._isAuthNotEnabledError(err)) {
+      if (!authenticated) {
+        if (authNotEnabled) {
           if (user.firebaseAuthLinked) {
             return { success: false, message: 'Firebase Authentication está desactivado. Habilita "Correo electrónico/contraseña" en Firebase Console.' };
           }
           authenticated = this.verifyPassword(pass, user.passwordHash, user.salt);
-        } else if (err && err.code === 'auth/too-many-requests') {
-          return { success: false, message: 'Firebase bloqueó temporalmente los intentos por seguridad. Espera unos minutos o usa "¿Olvidaste tu contraseña?".' };
-        } else if ((err && (err.code === 'auth/user-not-found' || this._isInvalidCredentialError(err))) &&
+        } else if (firebaseAuthError &&
+                   (firebaseAuthError.code === 'auth/user-not-found' || this._isInvalidCredentialError(firebaseAuthError)) &&
                    !user.firebaseAuthLinked && user.passwordHash && user.salt &&
                    this.verifyPassword(pass, user.passwordHash, user.salt)) {
+          // Migración transparente: usuario legacy con clave válida -> crear en Firebase Auth
           try {
             await auth.createUserWithEmailAndPassword(user.email, pass);
             this._stripLegacyHash(user);
@@ -2099,15 +2154,7 @@ window.AuthManager = {
       return { success: false, message: 'Si ingresas llave de recuperación, debe tener mínimo 4 caracteres.' };
     }
 
-    if (window.MotoData && window.MotoData.db) {
-      const existingMem = await this._getDirectoryMemberships(cleanEmail);
-      await this.syncSecurityWithCloud('primary');
-      const inPrimary = this.getUsers('primary').some(u => (u.email || '').toLowerCase() === cleanEmail);
-      if (inPrimary || existingMem.some(m => m.roleKey === 'owner')) {
-        return { success: false, message: 'Ya existe una cuenta registrada con este correo. Inicia sesión o usa "¿Olvidaste tu contraseña?".' };
-      }
-    }
-
+    // Crear primero en Firebase Auth para tener request.auth activo si firestore.rules exige sesión
     const auth = this._getAuth();
     let firebaseAuthLinked = false;
     if (auth) {
@@ -2121,6 +2168,18 @@ window.AuthManager = {
           }
           return { success: false, message: 'No se pudo crear la cuenta: ' + ((err && err.message) || 'error') };
         }
+      }
+    }
+
+    if (window.MotoData && window.MotoData.db) {
+      const existingMem = await this._getDirectoryMemberships(cleanEmail);
+      await this.syncSecurityWithCloud('primary');
+      const inPrimary = this.getUsers('primary').some(u => (u.email || '').toLowerCase() === cleanEmail);
+      if (inPrimary || existingMem.some(m => m.roleKey === 'owner')) {
+        if (firebaseAuthLinked && auth && auth.currentUser && typeof auth.currentUser.delete === 'function') {
+          try { await auth.currentUser.delete(); } catch (e) {}
+        }
+        return { success: false, message: 'Ya existe una cuenta registrada con este correo. Inicia sesión o usa "¿Olvidaste tu contraseña?".' };
       }
     }
 
@@ -2393,46 +2452,40 @@ window.AuthManager = {
       return { success: false, message: 'Ingresa el correo electrónico de tu cuenta.' };
     }
 
-    let user = null;
-    if (window.MotoData && window.MotoData.db) {
-      await this.syncSecurityWithCloud('primary');
-    }
-
-    const primaryUsers = this.getUsers('primary');
-    user = primaryUsers.find(u => (u.email || '').toLowerCase() === id || (u.username || '').toLowerCase() === id) || null;
-    let memberships = [];
-    if (!user && id.includes('@') && window.MotoData && window.MotoData.db) {
-      memberships = await this._getDirectoryMemberships(id);
-      if (memberships.length > 0) {
-        const wsId = memberships[0].workspaceId;
-        await this.syncSecurityWithCloud(wsId);
-        const wsUsers = this.getUsers(wsId);
-        user = wsUsers.find(u => (u.email || '').toLowerCase() === id) || null;
-      }
-    }
     const auth = this._getAuth();
     if (!auth) {
       return { success: false, message: 'Firebase Authentication no está cargado. Verifica tu conexión a internet y recarga la página.' };
+    }
+
+    // Resolución opcional de username / estado (no bloquea el envío real si firestore.rules impide leer sin sesión)
+    let user = null;
+    if (window.MotoData && window.MotoData.db) {
+      try {
+        await this.syncSecurityWithCloud('primary');
+        const primaryUsers = this.getUsers('primary');
+        user = primaryUsers.find(u => (u.email || '').toLowerCase() === id || (u.username || '').toLowerCase() === id) || null;
+        if (!user && id.includes('@')) {
+          const memberships = await this._getDirectoryMemberships(id);
+          if (memberships.length > 0) {
+            const wsId = memberships[0].workspaceId;
+            await this.syncSecurityWithCloud(wsId);
+            const wsUsers = this.getUsers(wsId);
+            user = wsUsers.find(u => (u.email || '').toLowerCase() === id) || null;
+          }
+        }
+      } catch (e) {}
     }
 
     if (user && user.active === false) {
       return { success: false, message: 'Esta cuenta está desactivada. Contacta al Administrador Principal.' };
     }
 
-    const targetEmail = user ? String(user.email || '').toLowerCase() : id;
+    const targetEmail = (user && user.email) ? String(user.email).toLowerCase() : id;
     if (!targetEmail.includes('@')) {
       return { success: false, message: 'Ingresa un correo electrónico válido (ej. tu-correo@gmail.com).' };
     }
 
-    if (!user && memberships.length === 0) {
-      this._recordFailedAttempt();
-      return {
-        success: true,
-        email: targetEmail,
-        message: 'Si ese correo corresponde a una cuenta autorizada, recibirás un enlace para restablecer tu contraseña. Revisa tu bandeja de entrada y spam.'
-      };
-    }
-
+    // Llamar SIEMPRE a Firebase Auth real (antes podía simular éxito sin enviar si Firestore bloqueaba la lectura sin sesión)
     try {
       auth.languageCode = 'es';
       await auth.sendPasswordResetEmail(targetEmail);
@@ -2440,7 +2493,7 @@ window.AuthManager = {
       return {
         success: true,
         email: targetEmail,
-        message: `📧 Enviamos un enlace para restablecer tu contraseña a ${targetEmail}. Revisa tu bandeja de entrada y la carpeta de spam.`
+        message: `📧 Solicitud enviada a Firebase para ${targetEmail}. Revisa Bandeja de entrada, Spam / Correo no deseado y Promociones (1–3 min). Si no llega, confirma que ${targetEmail} exista exactamente en Firebase Console → Authentication → Users.`
       };
     } catch (err) {
       const code = String((err && err.code) || '');
