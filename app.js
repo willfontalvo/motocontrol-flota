@@ -431,14 +431,17 @@
 
     const canEdit = am.can('edit');
     const canDelete = am.can('delete');
+    const canManageFleet = am.can('manage_fleet');
+    const canManageAccounts = am.can('manage_accounts');
+    const canManageInventory = am.can('manage_inventory');
     const canManageUsers = am.can('manage_users');
     const canAudit = am.can('view_audit');
 
-    // Controles de edición bloqueados para Operador (Solo Ingreso)
+    // Controles de edición bloqueados según permisos asignados
     const editSelectors = [
       '#edit-tariff-btn', '#btn-open-intervals-config', '#btn-open-intervals-from-form',
       '#btn-open-new-maint-type', '#btn-open-buy-modal', '#btn-open-sell-modal',
-      '#open-account-modal-btn', '#btn-open-email-alerts-modal', '.reassign-btn',
+      '#btn-open-email-alerts-modal', '.reassign-btn',
       '.complete-order-btn', '.renew-doc-btn'
     ];
     editSelectors.forEach(sel => {
@@ -447,7 +450,18 @@
       });
     });
 
-    // Controles de eliminación bloqueados para Operador (Solo Ingreso)
+    // Permisos específicos por módulo
+    document.querySelectorAll('#open-account-modal-btn').forEach(el => {
+      el.classList.toggle('hidden', !(canManageAccounts && canEdit));
+    });
+    document.querySelectorAll('#btn-goto-add-motocarro, [href="#form-motocarro"]').forEach(el => {
+      el.classList.toggle('hidden', !canManageFleet);
+    });
+    document.querySelectorAll('.btn-open-spare-modal, [onclick*="spare-part"]').forEach(el => {
+      el.classList.toggle('hidden', !canManageInventory);
+    });
+
+    // Controles de eliminación bloqueados según permiso delete
     const deleteSelectors = [
       '.delete-vehicle-btn', '.delete-order-btn', '.btn-del-part',
       '.delete-doc-btn', '.delete-tx-btn', '.btn-delete-account'
@@ -487,14 +501,22 @@
     const authTabsBar = document.getElementById('auth-tabs-bar');
     const authSecPill = document.getElementById('auth-security-pill');
     const tabLogin = document.getElementById('tab-auth-login');
+    const tabSignup = document.getElementById('tab-auth-signup');
     const tabRegister = document.getElementById('tab-auth-register');
     const loginForm = document.getElementById('login-form');
+    const signupForm = document.getElementById('signup-form');
     const registerForm = document.getElementById('register-form');
+    const inviteAcceptForm = document.getElementById('invite-accept-form');
     const forgotPanel = document.getElementById('forgot-panel');
     const forgotEmailForm = document.getElementById('forgot-email-form');
     const forgotForm = document.getElementById('forgot-form');
     const forgotManualDetails = document.getElementById('forgot-manual-details');
     const feedback = document.getElementById('auth-feedback');
+    let activeAuthMode = 'login';
+    let pendingInviteToken = null;
+    let inviteModeChecked = false;
+    let collabFormMode = 'invite';
+    let editingUserId = null;
 
     function showFeedback(msg, isError = true) {
       if (!feedback) return;
@@ -509,56 +531,58 @@
       if (feedback) feedback.classList.add('hidden');
     }
 
+    function setTabStyle(el, active) {
+      if (!el) return;
+      el.classList.toggle('bg-light-surface-container-lowest', active);
+      el.classList.toggle('text-light-on-surface', active);
+      el.classList.toggle('font-bold', active);
+      el.classList.toggle('shadow-xs', active);
+      el.classList.toggle('text-light-on-surface-variant', !active);
+      el.classList.toggle('font-medium', !active);
+    }
+
+    function setFormVis(el, show) {
+      if (!el) return;
+      el.classList.toggle('hidden', !show);
+      el.classList.toggle('flex', show);
+    }
+
     function setAuthMode(mode, preserveFeedback = false) {
       if (!preserveFeedback) clearFeedback();
       const canSetup = window.AuthManager && window.AuthManager.needsInitialSetup();
-      const effectiveMode = (mode === 'register' && canSetup)
-        ? 'register'
-        : (mode === 'forgot' && !canSetup ? 'forgot' : 'login');
+      let effectiveMode = 'login';
+      if (mode === 'signup') effectiveMode = 'signup';
+      else if (mode === 'register' && canSetup) effectiveMode = 'register';
+      else if (mode === 'forgot') effectiveMode = 'forgot';
+      else if (mode === 'invite' && pendingInviteToken) effectiveMode = 'invite';
+      activeAuthMode = effectiveMode;
 
-      if (effectiveMode === 'login') {
-        tabLogin?.classList.add('bg-light-surface-container-lowest', 'text-light-on-surface', 'font-bold', 'shadow-xs');
-        tabLogin?.classList.remove('text-light-on-surface-variant', 'font-medium');
-        tabRegister?.classList.remove('bg-light-surface-container-lowest', 'text-light-on-surface', 'font-bold', 'shadow-xs');
-        tabRegister?.classList.add('text-light-on-surface-variant', 'font-medium');
-        loginForm?.classList.remove('hidden');
-        loginForm?.classList.add('flex');
-        registerForm?.classList.add('hidden');
-        registerForm?.classList.remove('flex');
-        forgotPanel?.classList.add('hidden');
-        forgotPanel?.classList.remove('flex');
-      } else if (effectiveMode === 'register') {
-        tabRegister?.classList.add('bg-light-surface-container-lowest', 'text-light-on-surface', 'font-bold', 'shadow-xs');
-        tabRegister?.classList.remove('text-light-on-surface-variant', 'font-medium');
-        tabLogin?.classList.remove('bg-light-surface-container-lowest', 'text-light-on-surface', 'font-bold', 'shadow-xs');
-        tabLogin?.classList.add('text-light-on-surface-variant', 'font-medium');
-        registerForm?.classList.remove('hidden');
-        registerForm?.classList.add('flex');
-        loginForm?.classList.add('hidden');
-        loginForm?.classList.remove('flex');
-        forgotPanel?.classList.add('hidden');
-        forgotPanel?.classList.remove('flex');
-      } else {
-        forgotPanel?.classList.remove('hidden');
-        forgotPanel?.classList.add('flex');
-        loginForm?.classList.add('hidden');
-        loginForm?.classList.remove('flex');
-        registerForm?.classList.add('hidden');
-        registerForm?.classList.remove('flex');
+      setTabStyle(tabLogin, effectiveMode === 'login');
+      setTabStyle(tabSignup, effectiveMode === 'signup');
+      setTabStyle(tabRegister, effectiveMode === 'register');
+
+      setFormVis(loginForm, effectiveMode === 'login');
+      setFormVis(signupForm, effectiveMode === 'signup');
+      setFormVis(registerForm, effectiveMode === 'register');
+      setFormVis(forgotPanel, effectiveMode === 'forgot');
+      setFormVis(inviteAcceptForm, effectiveMode === 'invite');
+
+      if (effectiveMode === 'forgot') {
         const loginIdVal = document.getElementById('login-identifier')?.value.trim();
         const forgotEmailInp = document.getElementById('forgot-email');
         const forgotManualEmailInp = document.getElementById('forgot-manual-email');
-        if (forgotEmailInp && loginIdVal && !forgotEmailInp.value) {
-          forgotEmailInp.value = loginIdVal;
-        }
-        if (forgotManualEmailInp && loginIdVal && !forgotManualEmailInp.value) {
-          forgotManualEmailInp.value = loginIdVal;
-        }
+        if (forgotEmailInp && loginIdVal && !forgotEmailInp.value) forgotEmailInp.value = loginIdVal;
+        if (forgotManualEmailInp && loginIdVal && !forgotManualEmailInp.value) forgotManualEmailInp.value = loginIdVal;
       }
     }
 
     if (tabLogin) tabLogin.addEventListener('click', () => setAuthMode('login'));
+    if (tabSignup) tabSignup.addEventListener('click', () => setAuthMode('signup'));
     if (tabRegister) tabRegister.addEventListener('click', () => setAuthMode('register'));
+    document.getElementById('btn-invite-cancel')?.addEventListener('click', () => {
+      pendingInviteToken = null;
+      setAuthMode('login');
+    });
     document.getElementById('btn-forgot-password')?.addEventListener('click', () => setAuthMode('forgot'));
     document.getElementById('btn-back-to-login')?.addEventListener('click', () => setAuthMode('login'));
 
@@ -573,6 +597,7 @@
       });
     }
     bindPasswordToggle('toggle-login-pass', 'login-password', 18);
+    bindPasswordToggle('toggle-signup-pass', 'signup-password', 18);
     bindPasswordToggle('toggle-forgot-rec-key', 'forgot-recovery-key', 18);
     bindPasswordToggle('toggle-forgot-new-pass', 'forgot-new-password', 17);
 
@@ -669,17 +694,48 @@
       if (sideRole) sideRole.textContent = user.role || 'Administrador';
       if (headAvatar) headAvatar.textContent = initials;
       if (headName) headName.textContent = user.name || user.username;
+
+      // Selector de flota si pertenece a más de un negocio (propio + colaboración)
+      const wsWrap = document.getElementById('sidebar-workspace-wrap');
+      const wsSel = document.getElementById('sidebar-workspace-switcher');
+      const mems = Array.isArray(user.memberships) ? user.memberships : [];
+      if (wsWrap && wsSel) {
+        if (mems.length > 1) {
+          wsWrap.classList.remove('hidden');
+          wsSel.innerHTML = mems.map(m =>
+            `<option value="${m.workspaceId}" ${m.workspaceId === user.workspaceId ? 'selected' : ''}>${m.workspaceName || 'Flota'} (${m.role || 'Miembro'})</option>`
+          ).join('');
+        } else {
+          wsWrap.classList.add('hidden');
+        }
+      }
     }
+
+    document.getElementById('sidebar-workspace-switcher')?.addEventListener('change', async (e) => {
+      if (!window.AuthManager) return;
+      const res = await window.AuthManager.switchWorkspace(e.target.value);
+      if (res.success) {
+        if (typeof populateDynamicSelects === 'function') populateDynamicSelects();
+        checkAuth();
+        navigateTo('dashboard');
+      } else {
+        alert('⚠️ ' + res.message);
+        checkAuth();
+      }
+    });
 
     function syncAuthChrome() {
       const canSetup = window.AuthManager && window.AuthManager.needsInitialSetup();
       if (authTabsBar) {
-        authTabsBar.classList.toggle('hidden', !canSetup);
-        authTabsBar.classList.toggle('flex', canSetup);
+        authTabsBar.classList.remove('hidden');
+        authTabsBar.classList.add('flex');
+      }
+      if (tabRegister) {
+        tabRegister.classList.toggle('hidden', !canSetup);
       }
       if (authSecPill) {
-        authSecPill.classList.toggle('hidden', canSetup);
-        authSecPill.classList.toggle('inline-flex', !canSetup);
+        authSecPill.classList.toggle('hidden', activeAuthMode === 'invite');
+        authSecPill.classList.toggle('inline-flex', activeAuthMode !== 'invite');
       }
       const projWrap = document.getElementById('reg-project-verify-wrap');
       if (projWrap) {
@@ -687,20 +743,65 @@
         projWrap.classList.toggle('hidden', !needVerify);
         projWrap.classList.toggle('flex', needVerify);
       }
-      if (!canSetup && (!forgotPanel || forgotPanel.classList.contains('hidden'))) {
+      if (activeAuthMode === 'register' && !canSetup) {
         setAuthMode('login', !feedback?.classList.contains('hidden'));
       }
+    }
+
+    async function checkPendingInvite() {
+      if (inviteModeChecked || !window.AuthManager || !window.MotoData?.db) return;
+      const params = new URLSearchParams(window.location.search);
+      const token = params.get('invite');
+      if (!token) return;
+      inviteModeChecked = true;
+      const res = await window.AuthManager.getInvitationByToken(token);
+      if (!res.success) {
+        if (authModal) { authModal.classList.remove('hidden'); authModal.classList.add('flex'); }
+        if (appShell) appShell.classList.add('hidden');
+        setAuthMode('login', true);
+        showFeedback('⚠️ ' + res.message, true);
+        return;
+      }
+      const inv = res.invitation;
+      pendingInviteToken = inv.token;
+      const titleEl = document.getElementById('invite-accept-title');
+      const sumEl = document.getElementById('invite-accept-summary');
+      const permsEl = document.getElementById('invite-accept-perms');
+      const emailEl = document.getElementById('invite-accept-email');
+      const nameEl = document.getElementById('invite-accept-name');
+      if (titleEl) titleEl.textContent = `Invitación a ${inv.workspaceName || 'Flota MotoControl'}`;
+      if (sumEl) sumEl.textContent = `${inv.invitedByName || 'El administrador'} te invitó como ${inv.role} con estos permisos:`;
+      if (permsEl) {
+        const defs = window.AuthManager.PERM_DEFS || [];
+        permsEl.innerHTML = (inv.permissions || []).map(pk => {
+          const d = defs.find(x => x.key === pk);
+          return `<span class="inline-flex px-2 py-0.5 rounded-full bg-light-surface text-[10px] font-label font-semibold text-light-primary border border-light-primary/20">${d ? d.label : pk}</span>`;
+        }).join('');
+      }
+      if (emailEl) emailEl.value = inv.email || '';
+      if (nameEl) nameEl.value = inv.name || '';
+      if (appShell) appShell.classList.add('hidden');
+      if (authModal) { authModal.classList.remove('hidden'); authModal.classList.add('flex'); }
+      setAuthMode('invite');
+      syncAuthChrome();
     }
 
     function checkAuth() {
       const cur = window.AuthManager ? window.AuthManager.getCurrentUser() : null;
       syncAuthChrome();
+      if (pendingInviteToken) {
+        if (appShell) appShell.classList.add('hidden');
+        if (authModal) { authModal.classList.remove('hidden'); authModal.classList.add('flex'); }
+        setAuthMode('invite', true);
+        return;
+      }
       if (!cur) {
         if (appShell) appShell.classList.add('hidden');
         if (authModal) {
           authModal.classList.remove('hidden');
           authModal.classList.add('flex');
         }
+        checkPendingInvite();
       } else {
         forgotPanel?.classList.add('hidden');
         forgotPanel?.classList.remove('flex');
@@ -711,7 +812,69 @@
         }
         updateProfileUI(cur);
         applyRolePermissions();
+        if (new URLSearchParams(window.location.search).get('invite')) {
+          checkPendingInvite();
+        }
       }
+    }
+
+    if (signupForm) {
+      signupForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (!window.AuthManager) return;
+        const businessName = document.getElementById('signup-business-name')?.value.trim();
+        const name = document.getElementById('signup-name')?.value.trim();
+        const email = document.getElementById('signup-email')?.value.trim();
+        const password = document.getElementById('signup-password')?.value.trim();
+        const btn = document.getElementById('btn-signup-submit');
+        if (btn) { btn.disabled = true; btn.textContent = 'Creando tu flota...'; }
+        try {
+          const res = await window.AuthManager.registerNewAccount({ businessName, name, email, password });
+          if (res.success) {
+            clearFeedback();
+            signupForm.reset();
+            if (typeof populateDynamicSelects === 'function') populateDynamicSelects();
+            checkAuth();
+            navigateTo('dashboard');
+            alert(`✅ ¡Bienvenido ${res.user.name}! Tu flota "${res.user.workspaceName}" está lista y totalmente separada de otras cuentas.`);
+          } else {
+            showFeedback(res.message, true);
+          }
+        } finally {
+          if (btn) { btn.disabled = false; btn.textContent = 'Crear mi Cuenta Privada'; }
+        }
+      });
+    }
+
+    if (inviteAcceptForm) {
+      inviteAcceptForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (!window.AuthManager || !pendingInviteToken) return;
+        const email = document.getElementById('invite-accept-email')?.value.trim();
+        const name = document.getElementById('invite-accept-name')?.value.trim();
+        const password = document.getElementById('invite-accept-password')?.value.trim();
+        const btn = document.getElementById('btn-invite-accept-submit');
+        if (btn) { btn.disabled = true; btn.textContent = 'Activando acceso...'; }
+        try {
+          const res = await window.AuthManager.acceptInvitation({ token: pendingInviteToken, name, email, password });
+          if (res.success) {
+            pendingInviteToken = null;
+            inviteAcceptForm.reset();
+            if (window.history && window.history.replaceState) {
+              window.history.replaceState({}, document.title, window.location.pathname + window.location.hash);
+            }
+            clearFeedback();
+            if (typeof populateDynamicSelects === 'function') populateDynamicSelects();
+            checkAuth();
+            navigateTo('dashboard');
+            alert(`✅ ¡Acceso activado! Ya colaboras en "${res.user.workspaceName}" como ${res.user.role}.`);
+          } else {
+            showFeedback(res.message, true);
+          }
+        } finally {
+          if (btn) { btn.disabled = false; btn.textContent = 'Aceptar Invitación y Entrar'; }
+        }
+      });
     }
 
     if (loginForm) {
@@ -856,14 +1019,143 @@
       if (target === 'account') updateRecoveryStatusUI();
     }
 
+    function renderPermCheckboxes(containerId, selectedPerms, prefix = 'perm') {
+      const grid = document.getElementById(containerId);
+      if (!grid || !window.AuthManager) return;
+      const defs = window.AuthManager.PERM_DEFS || [];
+      const set = new Set(Array.isArray(selectedPerms) ? selectedPerms : []);
+      grid.innerHTML = defs.map(p => `
+        <label class="flex items-start gap-2 p-1.5 rounded bg-light-surface border border-light-outline-variant/70 text-[11px] font-body text-light-on-surface cursor-pointer">
+          <input type="checkbox" class="mt-0.5 rounded border-light-outline-variant text-light-primary focus:ring-light-primary ${prefix}-cb" value="${p.key}" ${set.has(p.key) ? 'checked' : ''} ${p.key === 'view' ? 'checked disabled' : ''}/>
+          <span>${p.label}</span>
+        </label>
+      `).join('');
+    }
+
+    function getCheckedPerms(containerId) {
+      const grid = document.getElementById(containerId);
+      if (!grid) return ['view'];
+      const vals = [...grid.querySelectorAll('input[type="checkbox"]:checked')].map(el => el.value);
+      if (!vals.includes('view')) vals.unshift('view');
+      return vals;
+    }
+
+    function syncInviteRoleDefaults() {
+      const rk = document.getElementById('sec-new-role')?.value || 'supervisor';
+      const def = window.AuthManager?.ROLE_DEFS[rk];
+      renderPermCheckboxes('sec-invite-perms-grid', def ? def.perms : ['view', 'create'], 'inv-perm');
+    }
+
+    function setCollabFormMode(mode) {
+      collabFormMode = mode === 'direct' ? 'direct' : 'invite';
+      const btnInv = document.getElementById('btn-mode-invite');
+      const btnDir = document.getElementById('btn-mode-direct');
+      const pwWrap = document.getElementById('sec-new-password-wrap');
+      const pwInp = document.getElementById('sec-new-password');
+      const subBtn = document.getElementById('sec-create-user-submit');
+      if (btnInv) btnInv.className = collabFormMode === 'invite' ? 'px-2.5 py-1 rounded bg-light-primary text-light-on-primary font-semibold' : 'px-2.5 py-1 rounded text-light-on-surface-variant';
+      if (btnDir) btnDir.className = collabFormMode === 'direct' ? 'px-2.5 py-1 rounded bg-light-primary text-light-on-primary font-semibold' : 'px-2.5 py-1 rounded text-light-on-surface-variant';
+      if (pwWrap) {
+        pwWrap.classList.toggle('hidden', collabFormMode !== 'direct');
+        pwWrap.classList.toggle('flex', collabFormMode === 'direct');
+      }
+      if (pwInp) pwInp.required = collabFormMode === 'direct';
+      if (subBtn) subBtn.textContent = collabFormMode === 'invite' ? 'Generar Invitación' : 'Crear';
+    }
+
+    function showInviteShareBox(invitation, link) {
+      const box = document.getElementById('sec-invite-share-box');
+      const title = document.getElementById('sec-invite-share-title');
+      const inp = document.getElementById('sec-invite-share-link');
+      const mailA = document.getElementById('btn-email-invite-link');
+      const waA = document.getElementById('btn-wa-invite-link');
+      if (!box || !inp) return;
+      box.classList.remove('hidden');
+      box.classList.add('flex');
+      if (title) title.textContent = `✅ Invitación lista para ${invitation.name} (${invitation.role})`;
+      inp.value = link;
+      const msg = `Hola ${invitation.name}, te invito a colaborar en ${invitation.workspaceName || 'MotoControl'} como ${invitation.role}. Abre este enlace para crear tu contraseña y entrar:\n${link}`;
+      if (mailA) mailA.href = `mailto:${encodeURIComponent(invitation.email)}?subject=${encodeURIComponent('Invitación a MotoControl - ' + (invitation.workspaceName || 'Flota'))}&body=${encodeURIComponent(msg)}`;
+      if (waA) waA.href = `https://wa.me/?text=${encodeURIComponent(msg)}`;
+    }
+
+    async function renderInvitationsTable() {
+      const tbody = document.getElementById('sec-invitations-tbody');
+      if (!tbody || !window.AuthManager) return;
+      const list = await window.AuthManager.getWorkspaceInvitations();
+      tbody.innerHTML = '';
+      if (list.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="4" class="px-3 py-4 text-center text-xs text-light-outline font-body">Aún no has enviado invitaciones.</td></tr>';
+        return;
+      }
+      const defs = window.AuthManager.PERM_DEFS || [];
+      const baseUrl = `${window.location.origin}${window.location.pathname}`;
+      list.forEach(inv => {
+        const isExpired = inv.status === 'pending' && inv.expiresAt && Date.now() > new Date(inv.expiresAt).getTime();
+        const statusTxt = inv.status === 'accepted' ? 'Aceptada' : (inv.status === 'revoked' ? 'Revocada' : (isExpired ? 'Expirada' : 'Pendiente'));
+        const statusCls = inv.status === 'accepted'
+          ? 'bg-success-container text-on-success-container'
+          : (inv.status === 'pending' && !isExpired ? 'bg-warning-container text-on-warning-container' : 'bg-light-error-container text-light-on-error-container');
+        const link = `${baseUrl}?invite=${inv.token}`;
+        const permCount = Array.isArray(inv.permissions) ? inv.permissions.length : 0;
+        const permTip = (inv.permissions || []).map(k => defs.find(d => d.key === k)?.label || k).join(', ');
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td class="px-3 py-2">
+            <p class="font-body text-xs font-bold text-light-on-surface">${inv.name || '-'}</p>
+            <p class="font-mono text-[11px] text-light-outline">${inv.email || '-'}</p>
+          </td>
+          <td class="px-3 py-2">
+            <p class="font-label text-xs font-semibold text-light-on-surface">${inv.role || inv.roleKey}</p>
+            <p class="font-body text-[10px] text-light-outline" title="${permTip}">${permCount} permisos asignados</p>
+          </td>
+          <td class="px-3 py-2"><span class="inline-flex px-2 py-0.5 rounded-full text-[10px] font-semibold ${statusCls}">${statusTxt}</span></td>
+          <td class="px-3 py-2 text-right whitespace-nowrap">
+            ${inv.status === 'pending' && !isExpired ? `
+              <div class="inline-flex items-center gap-1">
+                <button type="button" class="inv-copy-btn px-2 py-1 rounded border border-light-outline-variant text-[11px] font-label hover:bg-light-surface-container" data-link="${link}">Copiar</button>
+                <button type="button" class="inv-share-btn px-2 py-1 rounded border border-light-outline-variant text-[11px] font-label text-light-primary hover:bg-light-secondary-container/40" data-token="${inv.token}">Enviar</button>
+                <button type="button" class="inv-revoke-btn px-2 py-1 rounded border border-light-error/30 text-[11px] font-label text-light-error hover:bg-light-error-container/40" data-token="${inv.token}">Revocar</button>
+              </div>` : '<span class="text-[11px] text-light-outline">-</span>'}
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+      tbody.querySelectorAll('.inv-copy-btn').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          try { await navigator.clipboard.writeText(btn.dataset.link); alert('📋 Enlace de invitación copiado.'); }
+          catch (e) { prompt('Copia este enlace de invitación:', btn.dataset.link); }
+        });
+      });
+      tbody.querySelectorAll('.inv-share-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const found = list.find(x => x.token === btn.dataset.token);
+          if (found) showInviteShareBox(found, `${baseUrl}?invite=${found.token}`);
+        });
+      });
+      tbody.querySelectorAll('.inv-revoke-btn').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          if (!confirm('¿Revocar esta invitación? El enlace dejará de funcionar.')) return;
+          const res = await window.AuthManager.revokeInvitation(btn.dataset.token);
+          if (res.success) renderInvitationsTable();
+          else alert('⚠️ ' + res.message);
+        });
+      });
+    }
+
     function renderUsersTable() {
       const tbody = document.getElementById('sec-users-tbody');
       if (!tbody || !window.AuthManager) return;
       const users = window.AuthManager.getUsers();
+      const defs = window.AuthManager.PERM_DEFS || [];
       tbody.innerHTML = '';
       users.forEach(u => {
         const isOwner = u.roleKey === 'owner';
         const isActive = u.active !== false;
+        const userPerms = Array.isArray(u.permissions)
+          ? u.permissions
+          : (window.AuthManager.ROLE_DEFS[u.roleKey]?.perms || []);
+        const permTip = userPerms.map(k => defs.find(d => d.key === k)?.label || k).join(', ');
         const tr = document.createElement('tr');
         tr.innerHTML = `
           <td class="px-3 py-2.5">
@@ -873,10 +1165,14 @@
           <td class="px-3 py-2.5">
             ${isOwner
               ? `<span class="inline-flex px-2 py-0.5 rounded-full text-[11px] font-label font-bold bg-light-primary text-light-on-primary">${u.role}</span>`
-              : `<select class="sec-user-role-sel h-8 rounded border border-light-outline-variant bg-light-surface px-2 font-body text-xs" data-uid="${u.id}">
-                  <option value="admin" ${u.roleKey === 'admin' ? 'selected' : ''}>Co-Administrador</option>
-                  <option value="operator" ${u.roleKey === 'operator' ? 'selected' : ''}>Operador (Solo Ingreso)</option>
-                </select>`
+              : `<div class="flex flex-col gap-1">
+                  <select class="sec-user-role-sel h-8 rounded border border-light-outline-variant bg-light-surface px-2 font-body text-xs" data-uid="${u.id}">
+                    <option value="supervisor" ${u.roleKey === 'supervisor' ? 'selected' : ''}>Supervisor</option>
+                    <option value="operator" ${u.roleKey === 'operator' ? 'selected' : ''}>Operario</option>
+                    <option value="admin" ${u.roleKey === 'admin' ? 'selected' : ''}>Co-Administrador</option>
+                  </select>
+                  <span class="text-[10px] font-body text-light-outline" title="${permTip}">${userPerms.length} permisos activos</span>
+                </div>`
             }
           </td>
           <td class="px-3 py-2.5">
@@ -887,19 +1183,37 @@
           <td class="px-3 py-2.5 text-right whitespace-nowrap">
             ${isOwner ? '<span class="text-[11px] text-light-outline font-body">Cuenta protegida</span>' : `
             <div class="inline-flex items-center gap-1.5">
+              <button type="button" class="sec-edit-perms-btn px-2 py-1 rounded border border-light-outline-variant text-xs font-label text-light-primary hover:bg-light-secondary-container/40" data-uid="${u.id}">
+                Permisos
+              </button>
               <button type="button" class="sec-toggle-user-btn px-2 py-1 rounded border border-light-outline-variant text-xs font-label hover:bg-light-surface-container" data-uid="${u.id}" data-next="${!isActive}">
                 ${isActive ? 'Bloquear' : 'Activar'}
               </button>
               <button type="button" class="sec-reset-pass-btn px-2 py-1 rounded border border-light-outline-variant text-xs font-label text-light-primary hover:bg-light-secondary-container/40" data-uid="${u.id}" data-name="${u.name}" data-linked="${u.firebaseAuthLinked ? 'true' : 'false'}">
                 ${u.firebaseAuthLinked ? 'Correo clave' : 'Clave'}
               </button>
-              <button type="button" class="sec-del-user-btn p-1 rounded text-red-500 hover:bg-red-50" data-uid="${u.id}" data-name="${u.name}" title="Eliminar usuario">
+              <button type="button" class="sec-del-user-btn p-1 rounded text-red-500 hover:bg-red-50" data-uid="${u.id}" data-name="${u.name}" title="Eliminar colaborador">
                 <span class="material-symbols-outlined text-[16px]">delete</span>
               </button>
             </div>`}
           </td>
         `;
         tbody.appendChild(tr);
+      });
+
+      tbody.querySelectorAll('.sec-edit-perms-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const target = users.find(x => x.id === btn.dataset.uid);
+          if (!target) return;
+          editingUserId = target.id;
+          const box = document.getElementById('sec-edit-perms-box');
+          const title = document.getElementById('sec-edit-perms-title');
+          if (title) title.textContent = `Permisos de ${target.name} (${target.role})`;
+          const perms = Array.isArray(target.permissions) ? target.permissions : (window.AuthManager.ROLE_DEFS[target.roleKey]?.perms || []);
+          renderPermCheckboxes('sec-edit-perms-grid', perms, 'edit-perm');
+          box?.classList.remove('hidden');
+          box?.classList.add('flex');
+        });
       });
 
       tbody.querySelectorAll('.sec-user-role-sel').forEach(sel => {
@@ -909,6 +1223,8 @@
           else alert(res.message);
         });
       });
+      renderInvitationsTable();
+      syncInviteRoleDefaults();
       tbody.querySelectorAll('.sec-toggle-user-btn').forEach(btn => {
         btn.addEventListener('click', async () => {
           const res = await window.AuthManager.adminUpdateUser(btn.dataset.uid, { active: btn.dataset.next === 'true' });
@@ -1018,18 +1334,63 @@
     document.getElementById('audit-filter-user')?.addEventListener('change', renderAuditTable);
     document.getElementById('audit-filter-action')?.addEventListener('change', renderAuditTable);
 
+    document.getElementById('sec-new-role')?.addEventListener('change', syncInviteRoleDefaults);
+    document.getElementById('btn-mode-invite')?.addEventListener('click', () => setCollabFormMode('invite'));
+    document.getElementById('btn-mode-direct')?.addEventListener('click', () => setCollabFormMode('direct'));
+    document.getElementById('btn-copy-invite-link')?.addEventListener('click', async () => {
+      const val = document.getElementById('sec-invite-share-link')?.value || '';
+      if (!val) return;
+      try { await navigator.clipboard.writeText(val); alert('📋 Enlace de invitación copiado.'); }
+      catch (e) { prompt('Copia este enlace de invitación:', val); }
+    });
+    document.getElementById('btn-cancel-edit-perms')?.addEventListener('click', () => {
+      editingUserId = null;
+      const box = document.getElementById('sec-edit-perms-box');
+      box?.classList.add('hidden');
+      box?.classList.remove('flex');
+    });
+    document.getElementById('btn-save-edit-perms')?.addEventListener('click', async () => {
+      if (!editingUserId || !window.AuthManager) return;
+      const perms = getCheckedPerms('sec-edit-perms-grid');
+      const res = await window.AuthManager.adminUpdateUser(editingUserId, { permissions: perms });
+      if (res.success) {
+        editingUserId = null;
+        const box = document.getElementById('sec-edit-perms-box');
+        box?.classList.add('hidden');
+        box?.classList.remove('flex');
+        renderUsersTable();
+        alert('✅ Permisos actualizados correctamente.');
+      } else {
+        alert('⚠️ ' + res.message);
+      }
+    });
+
     document.getElementById('sec-create-user-form')?.addEventListener('submit', async (e) => {
       e.preventDefault();
       if (!window.AuthManager) return;
       const name = document.getElementById('sec-new-name')?.value.trim();
       const email = document.getElementById('sec-new-email')?.value.trim();
       const roleKey = document.getElementById('sec-new-role')?.value;
+      const permissions = getCheckedPerms('sec-invite-perms-grid');
+      if (collabFormMode === 'invite') {
+        const res = await window.AuthManager.createInvitation({ name, email, roleKey, permissions });
+        if (res.success) {
+          e.target.reset();
+          syncInviteRoleDefaults();
+          showInviteShareBox(res.invitation, res.link);
+          renderInvitationsTable();
+        } else {
+          alert('⚠️ ' + res.message);
+        }
+        return;
+      }
       const password = document.getElementById('sec-new-password')?.value.trim();
-      const res = await window.AuthManager.adminCreateUser({ name, email, roleKey, password });
+      const res = await window.AuthManager.adminCreateUser({ name, email, roleKey, permissions, password });
       if (res.success) {
         e.target.reset();
+        syncInviteRoleDefaults();
         renderUsersTable();
-        alert(`✅ Usuario ${res.user.name} (${res.user.role}) creado correctamente.`);
+        alert(`✅ Colaborador ${res.user.name} (${res.user.role}) agregado correctamente.`);
       } else {
         alert('⚠️ ' + res.message);
       }

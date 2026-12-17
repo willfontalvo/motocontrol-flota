@@ -127,14 +127,44 @@ window.MotoData = {
     };
   },
 
+  getWorkspaceId() {
+    if (window.AuthManager && typeof window.AuthManager.getActiveWorkspaceId === 'function') {
+      return window.AuthManager.getActiveWorkspaceId() || 'primary';
+    }
+    return 'primary';
+  },
+
+  _getLocalDataKey(wsId) {
+    const id = wsId || this.getWorkspaceId();
+    return id === 'primary' ? 'motocontrol_data' : ('motocontrol_data_' + id);
+  },
+
+  _getCleanFlagKey(wsId) {
+    const id = wsId || this.getWorkspaceId();
+    return id === 'primary' ? 'motocontrol_clean_v5' : ('motocontrol_clean_' + id);
+  },
+
+  _getFleetDocRef(wsId) {
+    if (!this.db) return null;
+    const id = wsId || this.getWorkspaceId();
+    if (id === 'primary') {
+      return this.db.collection('motocontrol_app').doc('fleet_data');
+    }
+    return this.db.collection('motocontrol_workspaces').doc(id).collection('data').doc('fleet_data');
+  },
+
   canDo(perm) {
     if (!window.AuthManager || typeof window.AuthManager.can !== 'function') return { ok: true };
     const allowed = window.AuthManager.can(perm);
     if (allowed) return { ok: true };
     const msgs = {
-      delete: 'Permiso denegado: tu usuario es de Solo Ingreso y no puede eliminar registros.',
-      edit: 'Permiso denegado: tu usuario es de Solo Ingreso y no puede editar o modificar datos.',
-      manage_users: 'Permiso denegado: solo el Administrador Principal puede gestionar usuarios.',
+      delete: 'Permiso denegado: no tienes permiso para eliminar registros en esta flota.',
+      edit: 'Permiso denegado: no tienes permiso para editar registros en esta flota.',
+      create: 'Permiso denegado: no tienes permiso para registrar nuevos movimientos.',
+      manage_fleet: 'Permiso denegado: no tienes permiso para administrar motocarros y conductores.',
+      manage_accounts: 'Permiso denegado: no tienes permiso para gestionar cuentas bancarias ni transferencias.',
+      manage_inventory: 'Permiso denegado: no tienes permiso para gestionar inventario y repuestos.',
+      manage_users: 'Permiso denegado: solo el Administrador Principal puede gestionar colaboradores y permisos.',
       reset_db: 'Permiso denegado: solo el Administrador Principal puede restablecer la base de datos.',
       firebase_config: 'Permiso denegado: solo el Administrador Principal puede cambiar la configuración de Firebase.'
     };
@@ -179,6 +209,7 @@ window.MotoData = {
   },
 
   async onAuthenticatedLogin(user) {
+    this.data = JSON.parse(JSON.stringify(DEFAULT_INITIAL_DATA));
     this.loadFromLocal();
     if (this.db) {
       await this.syncWithFirestore();
@@ -195,12 +226,14 @@ window.MotoData = {
 
   loadFromLocal() {
     try {
-      const CLEAN_FLAG = 'motocontrol_clean_v5';
-      const stored = localStorage.getItem('motocontrol_data');
+      const wsId = this.getWorkspaceId();
+      const CLEAN_FLAG = this._getCleanFlagKey(wsId);
+      const DATA_KEY = this._getLocalDataKey(wsId);
+      const stored = localStorage.getItem(DATA_KEY);
       const isCleaned = localStorage.getItem(CLEAN_FLAG) === 'true';
 
       let containsLegacyDemo = false;
-      if (stored) {
+      if (stored && wsId === 'primary') {
         try {
           const parsed = JSON.parse(stored);
           const demoPlates = ['MCT-305', 'MCT-218', 'MCT-402', 'MCT-514', 'MCT-109', 'MCT-611'];
@@ -213,7 +246,6 @@ window.MotoData = {
           const hasDemoOrders = parsed.maintenanceOrders && parsed.maintenanceOrders.some(o => demoPlates.includes(o.plate));
           const hasDemoDocs = parsed.documents && parsed.documents.some(d => demoPlates.includes(d.plate));
           const hasDemoAccounts = parsed.accounts && parsed.accounts.some(a => [5120000, 2480000, 1150000].includes(a.balance));
-          // Detectar cuentas default antiguas (IDs acc-1, acc-2, acc-3) que ya no queremos
           const hasOldDefaultAccounts = parsed.accounts && parsed.accounts.some(a =>
             ['acc-1', 'acc-2', 'acc-3'].includes(a.id) &&
             ['Caja Efectivo', 'Nequi Flota', 'Bancolombia Ahorros'].includes(a.name)
@@ -222,25 +254,21 @@ window.MotoData = {
           if (hasDemoVehicles || hasDemoTx || hasDemoOrders || hasDemoDocs || hasDemoAccounts) {
             containsLegacyDemo = true;
           }
-          // Si solo tiene las cuentas default antiguas pero datos reales de vehículos, no borrar todo —
-          // solo limpiar las cuentas default
           if (!containsLegacyDemo && hasOldDefaultAccounts) {
             parsed.accounts = parsed.accounts.filter(a =>
               !(['acc-1', 'acc-2', 'acc-3'].includes(a.id) &&
                 ['Caja Efectivo', 'Nequi Flota', 'Bancolombia Ahorros'].includes(a.name))
             );
-            localStorage.setItem('motocontrol_data', JSON.stringify(parsed));
+            localStorage.setItem(DATA_KEY, JSON.stringify(parsed));
           }
         } catch (e) {
           containsLegacyDemo = true;
         }
       }
 
-      // Si nunca se ha purgado o si contiene restos de demostración, forzar estado limpio vacío
       if (!isCleaned || containsLegacyDemo || !stored) {
-        console.log('[MotoControl] Base de datos limpia iniciada en blanco.');
         this.data = JSON.parse(JSON.stringify(DEFAULT_INITIAL_DATA));
-        localStorage.setItem('motocontrol_data', JSON.stringify(this.data));
+        localStorage.setItem(DATA_KEY, JSON.stringify(this.data));
         localStorage.setItem(CLEAN_FLAG, 'true');
       } else {
         this.data = JSON.parse(stored);
@@ -267,7 +295,7 @@ window.MotoData = {
   saveToLocal() {
     if (window.AuthManager && !window.AuthManager.getCurrentUser()) return;
     try {
-      localStorage.setItem('motocontrol_data', JSON.stringify(this.data));
+      localStorage.setItem(this._getLocalDataKey(), JSON.stringify(this.data));
     } catch (e) {
       console.error('Error saving local data:', e);
     }
@@ -439,21 +467,21 @@ window.MotoData = {
   async syncWithFirestore() {
     if (!this.db) return { success: false, error: 'Instancia de Firestore no lista' };
     try {
-      const docRef = this.db.collection('motocontrol_app').doc('fleet_data');
+      const wsId = this.getWorkspaceId();
+      const docRef = this._getFleetDocRef(wsId);
       const docSnap = await docRef.get();
       const currentData = this.getCleanData();
 
       if (docSnap.exists) {
         const cloudData = docSnap.data();
         const demoPlates = ['MCT-305', 'MCT-218', 'MCT-402', 'MCT-514'];
-        const isCloudDemo = cloudData && cloudData.vehicles && cloudData.vehicles.some(v => demoPlates.includes(v.plate));
+        const isCloudDemo = wsId === 'primary' && cloudData && cloudData.vehicles && cloudData.vehicles.some(v => demoPlates.includes(v.plate));
 
         if (!isCloudDemo && cloudData && Array.isArray(cloudData.vehicles)) {
           this.data = cloudData;
           this.saveToLocal();
           window.dispatchEvent(new CustomEvent('motocontrol-data-updated'));
         } else if (isCloudDemo) {
-          // Si Firestore contiene el dataset antiguo de prueba, sobreescribir con base en blanco
           await docRef.set(currentData);
         }
       } else {
@@ -488,7 +516,7 @@ window.MotoData = {
       try {
         // Sanitizar: eliminar undefined antes de enviar a Firestore
         const clean = JSON.parse(JSON.stringify(dataToSave));
-        await this.db.collection('motocontrol_app').doc('fleet_data').set(clean);
+        await this._getFleetDocRef().set(clean);
       } catch (e) {
         console.error('Error persisting to Firestore:', e);
       }
@@ -543,8 +571,10 @@ window.MotoData = {
 
   // 1. Alta o Modificación de Vehículo
   addVehicle(vehicle) {
-    const chk = this.canDo('create');
+    const chk = this.canDo('manage_fleet');
     if (!chk.ok) return { success: false, message: chk.message };
+    const chk2 = this.canDo('create');
+    if (!chk2.ok) return { success: false, message: chk2.message };
     const data = this.getCleanData();
     const actor = this.getActor();
     if (!vehicle.color) vehicle.color = 'Azul';
@@ -567,8 +597,10 @@ window.MotoData = {
   },
 
   updateVehicle(plate, updateObj) {
-    const chk = this.canDo('edit');
+    const chk = this.canDo('manage_fleet');
     if (!chk.ok) return { success: false, message: chk.message };
+    const chk2 = this.canDo('edit');
+    if (!chk2.ok) return { success: false, message: chk2.message };
     const data = this.getCleanData();
     const idx = data.vehicles.findIndex(v => v.plate.toUpperCase() === plate.toUpperCase());
     if (idx !== -1) {
@@ -588,8 +620,10 @@ window.MotoData = {
 
   // 2. Compra de Nuevo Motocarro (Alta + Egreso Financiero)
   buyVehicle(buyData) {
-    const chk = this.canDo('edit');
+    const chk = this.canDo('manage_fleet');
     if (!chk.ok) return { success: false, message: chk.message };
+    const chk2 = this.canDo('edit');
+    if (!chk2.ok) return { success: false, message: chk2.message };
     const data = this.getCleanData();
     const actor = this.getActor();
     const driverName = (buyData.driver || '').trim() || 'Sin conductor';
@@ -682,8 +716,10 @@ window.MotoData = {
 
   // 4. Ingreso de Repuestos a Stock
   addSparePart(partData) {
-    const chk = this.canDo('create');
+    const chk = this.canDo('manage_inventory');
     if (!chk.ok) return { success: false, message: chk.message };
+    const chk2 = this.canDo('create');
+    if (!chk2.ok) return { success: false, message: chk2.message };
     if (!this.data.spareParts) this.data.spareParts = [];
     const name = (partData.name || '').trim();
     const code = (partData.code || '').trim();
@@ -741,8 +777,10 @@ window.MotoData = {
   },
 
   deleteSparePart(codeOrName) {
-    const chk = this.canDo('delete');
+    const chk = this.canDo('manage_inventory');
     if (!chk.ok) return { success: false, message: chk.message };
+    const chk2 = this.canDo('delete');
+    if (!chk2.ok) return { success: false, message: chk2.message };
     const data = this.getCleanData();
     const query = String(codeOrName || '').toLowerCase().trim();
     const target = data.spareParts.find(p => (p.code || '').toLowerCase() === query || (p.name || '').toLowerCase() === query);
@@ -1015,8 +1053,10 @@ window.MotoData = {
   },
 
   transferBetweenAccounts({ fromAccount, toAccount, amount, plate, concept, date }) {
-    const chk = this.canDo('create');
+    const chk = this.canDo('manage_accounts');
     if (!chk.ok) return { success: false, message: chk.message };
+    const chk2 = this.canDo('create');
+    if (!chk2.ok) return { success: false, message: chk2.message };
     const data = this.getCleanData();
     const actor = this.getActor();
     const amt = Number(amount || 0);
@@ -1247,14 +1287,14 @@ window.MotoData = {
       settings: JSON.parse(JSON.stringify(DEFAULT_INITIAL_DATA.settings))
     };
     try {
-      localStorage.removeItem('motocontrol_data');
-      localStorage.setItem('motocontrol_clean_v5', 'true');
+      localStorage.removeItem(this._getLocalDataKey());
+      localStorage.setItem(this._getCleanFlagKey(), 'true');
     } catch (e) {}
     this.logAudit('Eliminación', 'Seguridad', 'Restableció la base de datos a cero', true);
     this.saveToLocal();
     if (this.isFirebaseActive && this.db) {
       try {
-        await this.db.collection('motocontrol_app').doc('fleet_data').set(JSON.parse(JSON.stringify(this.getCleanData())));
+        await this._getFleetDocRef().set(JSON.parse(JSON.stringify(this.getCleanData())));
       } catch (e) {
         console.error('Error clearing Firestore:', e);
       }
@@ -1272,8 +1312,10 @@ window.MotoData = {
   },
 
   addAccount(accountData) {
-    const chk = this.canDo('edit');
+    const chk = this.canDo('manage_accounts');
     if (!chk.ok) return { success: false, message: chk.message };
+    const chk2 = this.canDo('edit');
+    if (!chk2.ok) return { success: false, message: chk2.message };
     if (!this.data.accounts) this.data.accounts = [];
     const name = accountData.name.trim();
     const existing = this.data.accounts.find(a => a.name.toLowerCase() === name.toLowerCase());
@@ -1317,8 +1359,10 @@ window.MotoData = {
   },
 
   deleteAccount(accountName) {
-    const chk = this.canDo('delete');
+    const chk = this.canDo('manage_accounts');
     if (!chk.ok) return { success: false, message: chk.message };
+    const chk2 = this.canDo('delete');
+    if (!chk2.ok) return { success: false, message: chk2.message };
     const data = this.getCleanData();
     const prevLen = data.accounts.length;
     data.accounts = data.accounts.filter(a => a.name.toLowerCase() !== accountName.toLowerCase());
@@ -1329,8 +1373,10 @@ window.MotoData = {
   },
 
   deleteVehicle(plate) {
-    const chk = this.canDo('delete');
+    const chk = this.canDo('manage_fleet');
     if (!chk.ok) return { success: false, message: chk.message };
+    const chk2 = this.canDo('delete');
+    if (!chk2.ok) return { success: false, message: chk2.message };
     const data = this.getCleanData();
     const prevLen = data.vehicles.length;
     data.vehicles = data.vehicles.filter(v => v.plate.toUpperCase() !== plate.toUpperCase());
@@ -1399,14 +1445,122 @@ window.AuthManager = {
   STORAGE_USERS_KEY: 'motocontrol_security_users',
   STORAGE_SESSION_KEY: 'motocontrol_auth_user',
   STORAGE_LOCK_KEY: 'motocontrol_login_lock',
+  STORAGE_WORKSPACE_KEY: 'motocontrol_active_workspace',
   LEGACY_USERS_KEY: 'motocontrol_registered_users',
   LEGACY_DEMO_EMAILS: ['admin@motocontrol.com', 'operador@motocontrol.com', 'tesoreria@motocontrol.com'],
   LEGACY_DEMO_USERNAMES: ['admin', 'operador', 'tesoreria'],
+  OWNER_ONLY_PERMS: ['manage_users', 'reset_db', 'firebase_config'],
   cloudHasExistingData: false,
+  PERM_DEFS: [
+    { key: 'view', label: 'Ver dashboard, flota y reportes' },
+    { key: 'create', label: 'Registrar ingresos, gastos y tarifas' },
+    { key: 'edit', label: 'Editar registros y mantenimientos' },
+    { key: 'delete', label: 'Eliminar registros' },
+    { key: 'manage_fleet', label: 'Gestionar motocarros y conductores' },
+    { key: 'manage_accounts', label: 'Gestionar cuentas bancarias y traspasos' },
+    { key: 'manage_inventory', label: 'Gestionar inventario y repuestos' },
+    { key: 'view_audit', label: 'Ver historial de turnos (auditoría)' }
+  ],
   ROLE_DEFS: {
-    owner: { label: 'Administrador Principal', perms: ['view', 'create', 'edit', 'delete', 'manage_users', 'view_audit', 'reset_db', 'firebase_config'] },
-    admin: { label: 'Co-Administrador', perms: ['view', 'create', 'edit', 'delete', 'view_audit'] },
-    operator: { label: 'Operador (Solo Ingreso)', perms: ['view', 'create'] }
+    owner: { label: 'Administrador Principal', perms: ['view', 'create', 'edit', 'delete', 'manage_fleet', 'manage_accounts', 'manage_inventory', 'manage_users', 'view_audit', 'reset_db', 'firebase_config'] },
+    admin: { label: 'Co-Administrador', perms: ['view', 'create', 'edit', 'delete', 'manage_fleet', 'manage_accounts', 'manage_inventory', 'view_audit'] },
+    supervisor: { label: 'Supervisor', perms: ['view', 'create', 'edit', 'manage_fleet', 'manage_inventory', 'view_audit'] },
+    operator: { label: 'Operario', perms: ['view', 'create'] }
+  },
+
+  sanitizePermissions(roleKey, perms) {
+    const rk = this.ROLE_DEFS[roleKey] && roleKey !== 'owner' ? roleKey : 'operator';
+    const validSet = new Set(this.PERM_DEFS.map(p => p.key));
+    const list = Array.isArray(perms) ? perms : this.ROLE_DEFS[rk].perms;
+    const cleaned = [...new Set(list.filter(p => validSet.has(p) && !this.OWNER_ONLY_PERMS.includes(p)))];
+    if (!cleaned.includes('view')) cleaned.unshift('view');
+    return cleaned;
+  },
+
+  getActiveWorkspaceId() {
+    const cur = this.getCurrentUser();
+    if (cur && cur.workspaceId) return cur.workspaceId;
+    try { return localStorage.getItem(this.STORAGE_WORKSPACE_KEY) || 'primary'; } catch (e) { return 'primary'; }
+  },
+
+  _setActiveWorkspaceId(wsId) {
+    try {
+      if (wsId) localStorage.setItem(this.STORAGE_WORKSPACE_KEY, wsId);
+      else localStorage.removeItem(this.STORAGE_WORKSPACE_KEY);
+    } catch (e) {}
+  },
+
+  getActiveWorkspaceName() {
+    const cur = this.getCurrentUser();
+    return (cur && cur.workspaceName) || 'Flota Principal';
+  },
+
+  _getUsersStorageKey(wsId) {
+    const id = wsId || this.getActiveWorkspaceId();
+    return id === 'primary' ? this.STORAGE_USERS_KEY : (this.STORAGE_USERS_KEY + '_' + id);
+  },
+
+  _getSecurityDocRef(wsId) {
+    if (!window.MotoData || !window.MotoData.db) return null;
+    const id = wsId || this.getActiveWorkspaceId();
+    if (id === 'primary') {
+      return window.MotoData.db.collection('motocontrol_app').doc('security_config');
+    }
+    return window.MotoData.db.collection('motocontrol_workspaces').doc(id).collection('data').doc('security_config');
+  },
+
+  _emailHash(email) {
+    return mcSha256Hex('mc-dir:' + String(email || '').trim().toLowerCase()).slice(0, 32);
+  },
+
+  _getDirectoryDocRef(email) {
+    if (!window.MotoData || !window.MotoData.db) return null;
+    return window.MotoData.db.collection('motocontrol_directory').doc(this._emailHash(email));
+  },
+
+  async _getDirectoryMemberships(email) {
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    const list = [];
+    if (!window.MotoData || !window.MotoData.db || !cleanEmail) return list;
+    try {
+      const ref = this._getDirectoryDocRef(cleanEmail);
+      const snap = await ref.get();
+      if (snap.exists) {
+        const data = snap.data() || {};
+        if (Array.isArray(data.memberships)) {
+          data.memberships.forEach(m => {
+            if (m && m.workspaceId && !list.some(x => x.workspaceId === m.workspaceId)) list.push(m);
+          });
+        }
+      }
+    } catch (e) {}
+    return list;
+  },
+
+  async _upsertDirectoryMembership(email, entry) {
+    const ref = this._getDirectoryDocRef(email);
+    if (!ref || !entry || !entry.workspaceId) return;
+    try {
+      const existing = await this._getDirectoryMemberships(email);
+      const idx = existing.findIndex(m => m.workspaceId === entry.workspaceId);
+      if (idx !== -1) existing[idx] = { ...existing[idx], ...entry };
+      else existing.push(entry);
+      await ref.set(JSON.parse(JSON.stringify({ memberships: existing, updatedAt: new Date().toISOString() })));
+    } catch (e) {
+      console.warn('Error updating directory:', e);
+    }
+  },
+
+  async _removeDirectoryMembership(email, wsId) {
+    const ref = this._getDirectoryDocRef(email);
+    if (!ref || !wsId) return;
+    try {
+      const existing = await this._getDirectoryMemberships(email);
+      const filtered = existing.filter(m => m.workspaceId !== wsId);
+      await ref.set(JSON.parse(JSON.stringify({ memberships: filtered, updatedAt: new Date().toISOString() })));
+    } catch (e) {
+      console.warn('Error removing directory entry:', e);
+    }
   },
 
   _randomChars(len, alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789') {
@@ -1450,7 +1604,8 @@ window.AuthManager = {
   normalizeRoleKey(roleInput) {
     const r = String(roleInput || '').toLowerCase();
     if (r === 'owner' || r.includes('principal')) return 'owner';
-    if (r === 'operator' || r.includes('solo ingreso') || r.includes('operador')) return 'operator';
+    if (r === 'supervisor' || r.includes('supervis')) return 'supervisor';
+    if (r === 'operator' || r.includes('solo ingreso') || r.includes('operad') || r.includes('operar')) return 'operator';
     return 'admin';
   },
 
@@ -1461,9 +1616,9 @@ window.AuthManager = {
     return this.LEGACY_DEMO_EMAILS.includes(email) || (this.LEGACY_DEMO_USERNAMES.includes(uname) && (!u.passwordHash && u.password === '123456'));
   },
 
-  getUsers() {
+  getUsers(wsId) {
     try {
-      const raw = localStorage.getItem(this.STORAGE_USERS_KEY);
+      const raw = localStorage.getItem(this._getUsersStorageKey(wsId));
       if (raw) {
         const parsed = JSON.parse(raw);
         if (Array.isArray(parsed)) return parsed.filter(u => !this._isLegacyDemo(u));
@@ -1472,21 +1627,22 @@ window.AuthManager = {
     return [];
   },
 
-  _saveUsersLocal(users) {
+  _saveUsersLocal(users, wsId) {
     try {
-      localStorage.setItem(this.STORAGE_USERS_KEY, JSON.stringify(users));
+      localStorage.setItem(this._getUsersStorageKey(wsId), JSON.stringify(users));
     } catch (e) {}
   },
 
-  async _pushUsersToCloud(users) {
-    if (!window.MotoData || !window.MotoData.db) return;
+  async _pushUsersToCloud(users, wsId) {
+    const docRef = this._getSecurityDocRef(wsId);
+    if (!docRef) return;
     try {
       const clean = JSON.parse(JSON.stringify({
         users: users,
         setupLocked: users.length > 0,
         updatedAt: new Date().toISOString()
       }));
-      await window.MotoData.db.collection('motocontrol_app').doc('security_config').set(clean);
+      await docRef.set(clean);
     } catch (e) {
       console.error('Error syncing security_config:', e);
     }
@@ -1548,51 +1704,59 @@ window.AuthManager = {
     }
   },
 
-  async syncSecurityWithCloud() {
-    if (!window.MotoData || !window.MotoData.db) return;
+  async syncSecurityWithCloud(wsId) {
+    const targetWs = wsId || this.getActiveWorkspaceId();
+    const docRef = this._getSecurityDocRef(targetWs);
+    if (!docRef) return;
     try {
-      const docRef = window.MotoData.db.collection('motocontrol_app').doc('security_config');
       const snap = await docRef.get();
-      let localUsers = this.getUsers();
+      let localUsers = this.getUsers(targetWs);
 
       if (snap.exists) {
         const cloud = snap.data() || {};
         const cloudUsers = Array.isArray(cloud.users) ? cloud.users.filter(u => !this._isLegacyDemo(u)) : [];
         if (cloudUsers.length > 0) {
-          // Si este navegador tenía una cuenta recién migrada que aún no está en cloud, fusionarla preservando owner de la nube
-          const cloudEmails = new Set(cloudUsers.map(u => (u.email || '').toLowerCase()));
-          const extraLocal = localUsers.filter(u => !cloudEmails.has((u.email || '').toLowerCase()));
-          if (extraLocal.length > 0) {
-            const hasCloudOwner = cloudUsers.some(u => u.roleKey === 'owner');
-            extraLocal.forEach(eu => {
-              if (hasCloudOwner && eu.roleKey === 'owner') {
-                eu.roleKey = 'admin';
-                eu.role = this.ROLE_DEFS.admin.label;
-              }
-            });
-            const merged = [...cloudUsers, ...extraLocal];
-            this._saveUsersLocal(merged);
-            await this._pushUsersToCloud(merged);
+          if (targetWs === 'primary') {
+            const cloudEmails = new Set(cloudUsers.map(u => (u.email || '').toLowerCase()));
+            const extraLocal = localUsers.filter(u => !cloudEmails.has((u.email || '').toLowerCase()));
+            if (extraLocal.length > 0) {
+              const hasCloudOwner = cloudUsers.some(u => u.roleKey === 'owner');
+              extraLocal.forEach(eu => {
+                if (hasCloudOwner && eu.roleKey === 'owner') {
+                  eu.roleKey = 'admin';
+                  eu.role = this.ROLE_DEFS.admin.label;
+                }
+              });
+              const merged = [...cloudUsers, ...extraLocal];
+              this._saveUsersLocal(merged, targetWs);
+              await this._pushUsersToCloud(merged, targetWs);
+            } else {
+              this._saveUsersLocal(cloudUsers, targetWs);
+            }
           } else {
-            this._saveUsersLocal(cloudUsers);
+            this._saveUsersLocal(cloudUsers, targetWs);
           }
         } else if (localUsers.length > 0) {
-          await this._pushUsersToCloud(localUsers);
+          await this._pushUsersToCloud(localUsers, targetWs);
         }
-      } else if (localUsers.length > 0) {
-        // Primera subida automática del dueño ya migrado
-        await this._pushUsersToCloud(localUsers);
+      } else if (localUsers.length > 0 && targetWs === 'primary') {
+        await this._pushUsersToCloud(localUsers, targetWs);
       }
 
-      // Revalidar sesión contra lista actualizada
-      const finalUsers = this.getUsers();
-      const cur = this.getCurrentUser();
-      if (cur) {
-        const match = finalUsers.find(u => u.id === cur.id || u.email === (cur.email || '').toLowerCase());
-        if (!match || match.active === false) {
-          this._clearSessionStorage();
-        } else {
-          this._persistSessionObject(this._toSafeSession(match), this._isRememberedSession());
+      if (targetWs === this.getActiveWorkspaceId()) {
+        const finalUsers = this.getUsers(targetWs);
+        const cur = this.getCurrentUser();
+        if (cur) {
+          const match = finalUsers.find(u => u.id === cur.id || (u.email || '').toLowerCase() === (cur.email || '').toLowerCase());
+          if (!match || match.active === false) {
+            this._clearSessionStorage();
+          } else {
+            this._persistSessionObject(this._toSafeSession(match, {
+              workspaceId: targetWs,
+              workspaceName: cur.workspaceName || (targetWs === 'primary' ? 'Flota Principal' : 'Mi Flota'),
+              memberships: cur.memberships
+            }), this._isRememberedSession());
+          }
         }
       }
     } catch (e) {
@@ -1601,11 +1765,16 @@ window.AuthManager = {
   },
 
   needsInitialSetup() {
-    return this.getUsers().length === 0;
+    return this.getUsers('primary').length === 0;
   },
 
-  _toSafeSession(u) {
+  _toSafeSession(u, meta = {}) {
     const rk = this.ROLE_DEFS[u.roleKey] ? u.roleKey : this.normalizeRoleKey(u.role);
+    const wsId = meta.workspaceId || this.getActiveWorkspaceId() || 'primary';
+    const wsName = meta.workspaceName || (wsId === 'primary' ? 'Flota Principal' : 'Mi Flota');
+    const perms = rk === 'owner'
+      ? [...this.ROLE_DEFS.owner.perms]
+      : (Array.isArray(u.permissions) ? this.sanitizePermissions(rk, u.permissions) : [...this.ROLE_DEFS[rk].perms]);
     return {
       id: u.id,
       name: u.name,
@@ -1613,6 +1782,11 @@ window.AuthManager = {
       email: u.email,
       roleKey: rk,
       role: this.ROLE_DEFS[rk].label,
+      permissions: perms,
+      firebaseAuthLinked: Boolean(u.firebaseAuthLinked),
+      workspaceId: wsId,
+      workspaceName: wsName,
+      memberships: Array.isArray(meta.memberships) ? meta.memberships : undefined,
       active: u.active !== false
     };
   },
@@ -1660,7 +1834,11 @@ window.AuthManager = {
   can(perm) {
     const u = this.getCurrentUser();
     if (!u) return false;
-    const def = this.ROLE_DEFS[u.roleKey || this.normalizeRoleKey(u.role)] || this.ROLE_DEFS.operator;
+    const rk = u.roleKey || this.normalizeRoleKey(u.role);
+    if (rk === 'owner') return this.ROLE_DEFS.owner.perms.includes(perm);
+    if (this.OWNER_ONLY_PERMS.includes(perm)) return false;
+    if (Array.isArray(u.permissions)) return u.permissions.includes(perm);
+    const def = this.ROLE_DEFS[rk] || this.ROLE_DEFS.operator;
     return def.perms.includes(perm);
   },
 
@@ -1730,17 +1908,49 @@ window.AuthManager = {
     const blockedMsg = this._getLockBlockedMessage();
     if (blockedMsg) return { success: false, message: blockedMsg };
 
-    if (window.MotoData && window.MotoData.db) {
-      await this.syncSecurityWithCloud();
-    }
-
-    const users = this.getUsers();
-    if (users.length === 0) {
-      return { success: false, message: 'No hay un Administrador Principal configurado aún. Configura la primera cuenta.' };
-    }
-
     const id = (identifier || '').trim().toLowerCase();
     const pass = (password || '').trim();
+    if (!id || !pass) {
+      return { success: false, message: 'Ingresa tu correo/usuario y contraseña.' };
+    }
+
+    let memberships = [];
+    if (window.MotoData && window.MotoData.db) {
+      if (id.includes('@')) {
+        memberships = await this._getDirectoryMemberships(id);
+      }
+      await this.syncSecurityWithCloud('primary');
+    }
+
+    const primaryUsers = this.getUsers('primary');
+    const primaryMatch = primaryUsers.find(u => (u.email || '').toLowerCase() === id || (u.username || '').toLowerCase() === id);
+    if (primaryMatch && !memberships.some(m => m.workspaceId === 'primary')) {
+      memberships.unshift({
+        workspaceId: 'primary',
+        workspaceName: 'Flota Principal',
+        roleKey: primaryMatch.roleKey || 'owner',
+        role: this.ROLE_DEFS[primaryMatch.roleKey || 'owner']?.label || 'Usuario'
+      });
+    }
+
+    if (memberships.length === 0) {
+      const fail = this._recordFailedAttempt();
+      if (fail.lockedUntil) {
+        return { success: false, message: 'Cuenta temporalmente bloqueada 30 segundos por seguridad (5 intentos fallidos).' };
+      }
+      return { success: false, message: `Correo/usuario o contraseña incorrectos (${fail.attempts}/5).` };
+    }
+
+    const ownerWs = memberships.find(m => m.roleKey === 'owner');
+    const targetMembership = ownerWs || memberships[0];
+    const targetWsId = targetMembership.workspaceId;
+    const targetWsName = targetMembership.workspaceName || (targetWsId === 'primary' ? 'Flota Principal' : 'Mi Flota');
+
+    if (window.MotoData && window.MotoData.db && targetWsId !== 'primary') {
+      await this.syncSecurityWithCloud(targetWsId);
+    }
+
+    const users = this.getUsers(targetWsId);
     const idx = users.findIndex(u => (u.email || '').toLowerCase() === id || (u.username || '').toLowerCase() === id);
     if (idx === -1) {
       const fail = this._recordFailedAttempt();
@@ -1752,7 +1962,7 @@ window.AuthManager = {
 
     const user = users[idx];
     if (user.active === false) {
-      return { success: false, message: 'Este usuario está desactivado. Contacta al Administrador Principal.' };
+      return { success: false, message: 'Este usuario está desactivado en esta flota. Contacta al Administrador Principal.' };
     }
 
     const auth = this._getAuth();
@@ -1778,14 +1988,12 @@ window.AuthManager = {
           if (user.firebaseAuthLinked) {
             return { success: false, message: 'Firebase Authentication está desactivado. Habilita "Correo electrónico/contraseña" en Firebase Console.' };
           }
-          // Fallback temporal mientras no se habilite Email/Password en Firebase Console
           authenticated = this.verifyPassword(pass, user.passwordHash, user.salt);
         } else if (err && err.code === 'auth/too-many-requests') {
           return { success: false, message: 'Firebase bloqueó temporalmente los intentos por seguridad. Espera unos minutos o usa "¿Olvidaste tu contraseña?".' };
         } else if ((err && (err.code === 'auth/user-not-found' || this._isInvalidCredentialError(err))) &&
                    !user.firebaseAuthLinked && user.passwordHash && user.salt &&
                    this.verifyPassword(pass, user.passwordHash, user.salt)) {
-          // Migración transparente: usuario legacy con clave válida -> crear en Firebase Auth
           try {
             await auth.createUserWithEmailAndPassword(user.email, pass);
             this._stripLegacyHash(user);
@@ -1795,7 +2003,6 @@ window.AuthManager = {
             if (this._isAuthNotEnabledError(migErr)) {
               authenticated = true;
             } else if (migErr && migErr.code === 'auth/email-already-in-use') {
-              // La cuenta ya existe en Firebase Auth (p. ej. cambió su clave por correo) -> rechazar hash viejo
               this._stripLegacyHash(user);
               shouldPersistUsers = true;
               authenticated = false;
@@ -1814,8 +2021,8 @@ window.AuthManager = {
     }
 
     if (shouldPersistUsers) {
-      this._saveUsersLocal(users);
-      await this._pushUsersToCloud(users);
+      this._saveUsersLocal(users, targetWsId);
+      await this._pushUsersToCloud(users, targetWsId);
     }
 
     if (!authenticated) {
@@ -1826,9 +2033,351 @@ window.AuthManager = {
       return { success: false, message: `Correo/usuario o contraseña incorrectos (${fail.attempts}/5).` };
     }
 
+    if (window.MotoData && window.MotoData.db && user.email) {
+      this._upsertDirectoryMembership(user.email, {
+        workspaceId: targetWsId,
+        workspaceName: targetWsName,
+        roleKey: user.roleKey || 'owner',
+        role: this.ROLE_DEFS[user.roleKey || 'owner']?.label || user.role
+      });
+    }
+
     this._setLockState({ attempts: 0, lockedUntil: 0 });
-    const safeUser = this._toSafeSession(user);
+    this._setActiveWorkspaceId(targetWsId);
+    const safeUser = this._toSafeSession(user, { workspaceId: targetWsId, workspaceName: targetWsName, memberships });
     this._persistSessionObject(safeUser, remember);
+    if (window.MotoData && typeof window.MotoData.onAuthenticatedLogin === 'function') {
+      await window.MotoData.onAuthenticatedLogin(safeUser);
+    }
+    return { success: true, user: safeUser };
+  },
+
+  async switchWorkspace(targetWsId) {
+    const cur = this.getCurrentUser();
+    if (!cur) return { success: false, message: 'Sesión no iniciada.' };
+    const memberships = await this._getDirectoryMemberships(cur.email);
+    const primaryMatch = memberships.find(m => m.workspaceId === targetWsId);
+    if (!primaryMatch) {
+      return { success: false, message: 'No tienes acceso a esa flota.' };
+    }
+    await this.syncSecurityWithCloud(targetWsId);
+    const users = this.getUsers(targetWsId);
+    const match = users.find(u => (u.email || '').toLowerCase() === (cur.email || '').toLowerCase());
+    if (!match || match.active === false) {
+      return { success: false, message: 'Tu acceso a esa flota fue desactivado o eliminado.' };
+    }
+    this._setActiveWorkspaceId(targetWsId);
+    const safeUser = this._toSafeSession(match, {
+      workspaceId: targetWsId,
+      workspaceName: primaryMatch.workspaceName || (targetWsId === 'primary' ? 'Flota Principal' : 'Mi Flota'),
+      memberships
+    });
+    this._persistSessionObject(safeUser, this._isRememberedSession());
+    if (window.MotoData && typeof window.MotoData.onAuthenticatedLogin === 'function') {
+      await window.MotoData.onAuthenticatedLogin(safeUser);
+    }
+    return { success: true, user: safeUser };
+  },
+
+  async registerNewAccount({ businessName, name, email, password, recoveryKey }) {
+    const cleanName = String(name || '').trim();
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    const cleanPass = String(password || '').trim();
+    const cleanBiz = String(businessName || '').trim() || `Flota de ${cleanName}`;
+    const cleanRecKey = String(recoveryKey || '').trim();
+
+    if (!cleanName || !cleanEmail || !cleanPass) {
+      return { success: false, message: 'Completa nombre, correo electrónico y contraseña.' };
+    }
+    if (!cleanEmail.includes('@') || cleanEmail.length < 5) {
+      return { success: false, message: 'Ingresa un correo electrónico válido.' };
+    }
+    if (cleanPass.length < 6) {
+      return { success: false, message: 'La contraseña debe tener mínimo 6 caracteres.' };
+    }
+    if (cleanRecKey && cleanRecKey.length < 4) {
+      return { success: false, message: 'Si ingresas llave de recuperación, debe tener mínimo 4 caracteres.' };
+    }
+
+    if (window.MotoData && window.MotoData.db) {
+      const existingMem = await this._getDirectoryMemberships(cleanEmail);
+      await this.syncSecurityWithCloud('primary');
+      const inPrimary = this.getUsers('primary').some(u => (u.email || '').toLowerCase() === cleanEmail);
+      if (inPrimary || existingMem.some(m => m.roleKey === 'owner')) {
+        return { success: false, message: 'Ya existe una cuenta registrada con este correo. Inicia sesión o usa "¿Olvidaste tu contraseña?".' };
+      }
+    }
+
+    const auth = this._getAuth();
+    let firebaseAuthLinked = false;
+    if (auth) {
+      try {
+        await auth.createUserWithEmailAndPassword(cleanEmail, cleanPass);
+        firebaseAuthLinked = true;
+      } catch (err) {
+        if (!this._isAuthNotEnabledError(err)) {
+          if (err && err.code === 'auth/email-already-in-use') {
+            return { success: false, message: 'Este correo ya está registrado en Firebase Authentication. Inicia sesión o recupera tu clave.' };
+          }
+          return { success: false, message: 'No se pudo crear la cuenta: ' + ((err && err.message) || 'error') };
+        }
+      }
+    }
+
+    const wsId = 'ws-' + Date.now().toString(36) + '-' + this._randomChars(6).toLowerCase();
+    const salt = firebaseAuthLinked ? '' : this.generateSalt();
+    const recSalt = cleanRecKey ? this.generateSalt() : '';
+    const ownerUser = {
+      id: 'usr-' + Date.now(),
+      name: cleanName,
+      username: cleanEmail.split('@')[0],
+      email: cleanEmail,
+      roleKey: 'owner',
+      role: this.ROLE_DEFS.owner.label,
+      ...(firebaseAuthLinked ? { firebaseAuthLinked: true } : { salt, passwordHash: this.hashPassword(cleanPass, salt) }),
+      ...(cleanRecKey ? { recoverySalt: recSalt, recoveryHash: this.hashPassword(cleanRecKey, recSalt), recoveryUpdatedAt: new Date().toISOString() } : {}),
+      active: true,
+      createdAt: new Date().toISOString()
+    };
+
+    const list = [ownerUser];
+    this._saveUsersLocal(list, wsId);
+    if (window.MotoData && window.MotoData.db) {
+      try {
+        await window.MotoData.db.collection('motocontrol_workspaces').doc(wsId).set({
+          workspaceId: wsId,
+          name: cleanBiz,
+          ownerEmail: cleanEmail,
+          ownerName: cleanName,
+          createdAt: new Date().toISOString()
+        });
+        await window.MotoData._getFleetDocRef(wsId).set(JSON.parse(JSON.stringify(DEFAULT_INITIAL_DATA)));
+      } catch (e) {
+        console.warn('Error initializing new workspace:', e);
+      }
+      await this._pushUsersToCloud(list, wsId);
+      await this._upsertDirectoryMembership(cleanEmail, {
+        workspaceId: wsId,
+        workspaceName: cleanBiz,
+        roleKey: 'owner',
+        role: this.ROLE_DEFS.owner.label,
+        joinedAt: new Date().toISOString()
+      });
+    }
+
+    this._setActiveWorkspaceId(wsId);
+    const memberships = [{ workspaceId: wsId, workspaceName: cleanBiz, roleKey: 'owner', role: this.ROLE_DEFS.owner.label }];
+    const safeUser = this._toSafeSession(ownerUser, { workspaceId: wsId, workspaceName: cleanBiz, memberships });
+    this._persistSessionObject(safeUser, true);
+    if (window.MotoData && typeof window.MotoData.onAuthenticatedLogin === 'function') {
+      await window.MotoData.onAuthenticatedLogin(safeUser);
+    }
+    return { success: true, user: safeUser };
+  },
+
+  async createInvitation({ name, email, roleKey, permissions }) {
+    if (!this.can('manage_users')) {
+      return { success: false, message: 'Solo el Administrador Principal puede enviar invitaciones.' };
+    }
+    if (!window.MotoData || !window.MotoData.db) {
+      return { success: false, message: 'Conecta Firebase primero para enviar invitaciones.' };
+    }
+    const cur = this.getCurrentUser();
+    const cleanName = String(name || '').trim();
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    if (!cleanName || !cleanEmail || !cleanEmail.includes('@')) {
+      return { success: false, message: 'Ingresa nombre completo y correo válido del colaborador.' };
+    }
+
+    const rk = (roleKey === 'admin' || roleKey === 'supervisor' || roleKey === 'operator') ? roleKey : 'operator';
+    const perms = this.sanitizePermissions(rk, permissions);
+    const wsId = this.getActiveWorkspaceId();
+    const wsName = this.getActiveWorkspaceName();
+    const token = this._randomChars(24, 'abcdefghijkmnpqrstuvwxyz23456789');
+    const createdAt = new Date().toISOString();
+    const expiresAt = new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString();
+
+    const invitation = {
+      token,
+      workspaceId: wsId,
+      workspaceName: wsName,
+      name: cleanName,
+      email: cleanEmail,
+      roleKey: rk,
+      role: this.ROLE_DEFS[rk].label,
+      permissions: perms,
+      invitedByName: cur ? cur.name : 'Administrador Principal',
+      invitedByEmail: cur ? cur.email : '',
+      status: 'pending',
+      createdAt,
+      expiresAt
+    };
+
+    try {
+      await window.MotoData.db.collection('motocontrol_invitations').doc(token).set(JSON.parse(JSON.stringify(invitation)));
+    } catch (e) {
+      return { success: false, message: 'No se pudo guardar la invitación en Firebase: ' + (e.message || 'error') };
+    }
+
+    if (window.MotoData && window.MotoData.logAudit) {
+      window.MotoData.logAudit('Creación', 'Colaboradores', `Invitó a ${cleanName} (${cleanEmail}) como ${invitation.role}`);
+    }
+    const baseUrl = (typeof window !== 'undefined' && window.location)
+      ? `${window.location.origin}${window.location.pathname}`
+      : 'https://willfontalvo.github.io/motocontrol-flota/';
+    const link = `${baseUrl}?invite=${token}`;
+    return { success: true, invitation, link };
+  },
+
+  async getWorkspaceInvitations() {
+    if (!this.can('manage_users') || !window.MotoData || !window.MotoData.db) return [];
+    const wsId = this.getActiveWorkspaceId();
+    try {
+      const snap = await window.MotoData.db.collection('motocontrol_invitations').where('workspaceId', '==', wsId).get();
+      const items = [];
+      snap.forEach(doc => {
+        const d = doc.data();
+        if (d) items.push(d);
+      });
+      return items.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+    } catch (e) {
+      console.warn('Error loading invitations:', e);
+      return [];
+    }
+  },
+
+  async revokeInvitation(token) {
+    if (!this.can('manage_users') || !window.MotoData || !window.MotoData.db) {
+      return { success: false, message: 'Permiso denegado.' };
+    }
+    try {
+      const ref = window.MotoData.db.collection('motocontrol_invitations').doc(token);
+      const snap = await ref.get();
+      if (!snap.exists) return { success: false, message: 'Invitación no encontrada.' };
+      const inv = snap.data() || {};
+      if (inv.workspaceId !== this.getActiveWorkspaceId()) {
+        return { success: false, message: 'No puedes revocar invitaciones de otra flota.' };
+      }
+      await ref.set({ ...inv, status: 'revoked', revokedAt: new Date().toISOString() });
+      if (window.MotoData.logAudit) {
+        window.MotoData.logAudit('Eliminación', 'Colaboradores', `Revocó invitación de ${inv.email || token}`);
+      }
+      return { success: true };
+    } catch (e) {
+      return { success: false, message: 'Error revocando invitación: ' + (e.message || 'error') };
+    }
+  },
+
+  async getInvitationByToken(token) {
+    if (!token || !window.MotoData || !window.MotoData.db) {
+      return { success: false, message: 'Enlace de invitación inválido.' };
+    }
+    try {
+      const snap = await window.MotoData.db.collection('motocontrol_invitations').doc(String(token).trim()).get();
+      if (!snap.exists) return { success: false, message: 'Esta invitación no existe o fue eliminada.' };
+      const inv = snap.data() || {};
+      if (inv.status !== 'pending') {
+        return { success: false, message: inv.status === 'accepted' ? 'Esta invitación ya fue aceptada. Inicia sesión con tu correo.' : 'Esta invitación fue revocada por el administrador.' };
+      }
+      if (inv.expiresAt && Date.now() > new Date(inv.expiresAt).getTime()) {
+        return { success: false, message: 'Esta invitación expiró. Pide al administrador enviarte una nueva.' };
+      }
+      return { success: true, invitation: inv };
+    } catch (e) {
+      return { success: false, message: 'No se pudo consultar la invitación: ' + (e.message || 'error') };
+    }
+  },
+
+  async acceptInvitation({ token, name, email, password }) {
+    const check = await this.getInvitationByToken(token);
+    if (!check.success) return check;
+    const inv = check.invitation;
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    const cleanName = String(name || inv.name || '').trim();
+    const cleanPass = String(password || '').trim();
+
+    if (!cleanEmail || cleanEmail !== String(inv.email || '').toLowerCase()) {
+      return { success: false, message: `Debes usar el correo exacto invitado: ${inv.email}` };
+    }
+    if (!cleanName) return { success: false, message: 'Ingresa tu nombre completo.' };
+    if (cleanPass.length < 6) return { success: false, message: 'La contraseña debe tener mínimo 6 caracteres.' };
+
+    const auth = this._getAuth();
+    let firebaseAuthLinked = false;
+    if (auth) {
+      try {
+        await auth.createUserWithEmailAndPassword(cleanEmail, cleanPass);
+        firebaseAuthLinked = true;
+      } catch (err) {
+        if (err && err.code === 'auth/email-already-in-use') {
+          // Si ya tiene cuenta en MotoControl, verificar su clave actual
+          try {
+            await auth.signInWithEmailAndPassword(cleanEmail, cleanPass);
+            firebaseAuthLinked = true;
+          } catch (siErr) {
+            return { success: false, message: 'Ese correo ya tiene cuenta. Ingresa tu contraseña actual para aceptar la invitación.' };
+          }
+        } else if (!this._isAuthNotEnabledError(err)) {
+          return { success: false, message: 'No se pudo activar tu acceso: ' + ((err && err.message) || 'error') };
+        }
+      }
+    }
+
+    const wsId = inv.workspaceId;
+    await this.syncSecurityWithCloud(wsId);
+    const users = this.getUsers(wsId);
+    const perms = this.sanitizePermissions(inv.roleKey, inv.permissions);
+    const roleLabel = this.ROLE_DEFS[inv.roleKey]?.label || inv.role || 'Operario';
+
+    let member = users.find(u => (u.email || '').toLowerCase() === cleanEmail);
+    if (member) {
+      member.name = cleanName;
+      member.roleKey = inv.roleKey;
+      member.role = roleLabel;
+      member.permissions = perms;
+      member.active = true;
+      if (firebaseAuthLinked) this._stripLegacyHash(member);
+    } else {
+      const salt = firebaseAuthLinked ? '' : this.generateSalt();
+      member = {
+        id: 'usr-' + Date.now() + '-' + Math.floor(Math.random() * 100),
+        name: cleanName,
+        username: cleanEmail.split('@')[0],
+        email: cleanEmail,
+        roleKey: inv.roleKey,
+        role: roleLabel,
+        permissions: perms,
+        ...(firebaseAuthLinked ? { firebaseAuthLinked: true } : { salt, passwordHash: this.hashPassword(cleanPass, salt) }),
+        invitedBy: inv.invitedByName || 'Administrador Principal',
+        active: true,
+        createdAt: new Date().toISOString()
+      };
+      users.push(member);
+    }
+
+    this._saveUsersLocal(users, wsId);
+    await this._pushUsersToCloud(users, wsId);
+    await this._upsertDirectoryMembership(cleanEmail, {
+      workspaceId: wsId,
+      workspaceName: inv.workspaceName || 'Flota',
+      roleKey: inv.roleKey,
+      role: roleLabel,
+      joinedAt: new Date().toISOString()
+    });
+    await window.MotoData.db.collection('motocontrol_invitations').doc(inv.token).set({
+      ...inv,
+      status: 'accepted',
+      acceptedAt: new Date().toISOString()
+    });
+
+    const memberships = await this._getDirectoryMemberships(cleanEmail);
+    this._setActiveWorkspaceId(wsId);
+    const safeUser = this._toSafeSession(member, {
+      workspaceId: wsId,
+      workspaceName: inv.workspaceName || 'Flota',
+      memberships
+    });
+    this._persistSessionObject(safeUser, true);
     if (window.MotoData && typeof window.MotoData.onAuthenticatedLogin === 'function') {
       await window.MotoData.onAuthenticatedLogin(safeUser);
     }
@@ -1844,12 +2393,23 @@ window.AuthManager = {
       return { success: false, message: 'Ingresa el correo electrónico de tu cuenta.' };
     }
 
+    let user = null;
     if (window.MotoData && window.MotoData.db) {
-      await this.syncSecurityWithCloud();
+      await this.syncSecurityWithCloud('primary');
     }
 
-    const users = this.getUsers();
-    const user = users.find(u => (u.email || '').toLowerCase() === id || (u.username || '').toLowerCase() === id);
+    const primaryUsers = this.getUsers('primary');
+    user = primaryUsers.find(u => (u.email || '').toLowerCase() === id || (u.username || '').toLowerCase() === id) || null;
+    let memberships = [];
+    if (!user && id.includes('@') && window.MotoData && window.MotoData.db) {
+      memberships = await this._getDirectoryMemberships(id);
+      if (memberships.length > 0) {
+        const wsId = memberships[0].workspaceId;
+        await this.syncSecurityWithCloud(wsId);
+        const wsUsers = this.getUsers(wsId);
+        user = wsUsers.find(u => (u.email || '').toLowerCase() === id) || null;
+      }
+    }
     const auth = this._getAuth();
     if (!auth) {
       return { success: false, message: 'Firebase Authentication no está cargado. Verifica tu conexión a internet y recarga la página.' };
@@ -1864,7 +2424,7 @@ window.AuthManager = {
       return { success: false, message: 'Ingresa un correo electrónico válido (ej. tu-correo@gmail.com).' };
     }
 
-    if (!user) {
+    if (!user && memberships.length === 0) {
       this._recordFailedAttempt();
       return {
         success: true,
@@ -1983,7 +2543,7 @@ window.AuthManager = {
     return { success: true, user: safeUser };
   },
 
-  async adminCreateUser({ name, email, roleKey, password }) {
+  async adminCreateUser({ name, email, roleKey, permissions, password }) {
     if (!this.can('manage_users')) {
       return { success: false, message: 'Solo el Administrador Principal puede crear cuentas.' };
     }
@@ -2005,14 +2565,15 @@ window.AuthManager = {
       return { success: false, message: 'Ya existe un usuario registrado con ese correo.' };
     }
 
-    const rk = roleKey === 'admin' ? 'admin' : 'operator';
+    const rk = (roleKey === 'admin' || roleKey === 'supervisor' || roleKey === 'operator') ? roleKey : 'operator';
+    const perms = this.sanitizePermissions(rk, permissions);
     const secRes = await this._createAuthUserSecondary(cleanEmail, cleanPass);
     let firebaseAuthLinked = false;
     if (secRes.handled) {
       if (!secRes.success) {
         const err = secRes.error;
         if (err && err.code === 'auth/email-already-in-use') {
-          return { success: false, message: 'Ese correo ya existe en Firebase Authentication. Usa otro correo.' };
+          return { success: false, message: 'Ese correo ya existe en Firebase Authentication. Mejor envíale una invitación por enlace.' };
         }
         return { success: false, message: 'No se pudo registrar en Firebase Authentication: ' + ((err && err.message) || 'error') };
       }
@@ -2027,6 +2588,7 @@ window.AuthManager = {
       email: cleanEmail,
       roleKey: rk,
       role: this.ROLE_DEFS[rk].label,
+      permissions: perms,
       ...(firebaseAuthLinked ? { firebaseAuthLinked: true } : { salt: salt, passwordHash: this.hashPassword(cleanPass, salt) }),
       active: true,
       createdAt: new Date().toISOString()
@@ -2034,8 +2596,17 @@ window.AuthManager = {
     users.push(newUser);
     this._saveUsersLocal(users);
     await this._pushUsersToCloud(users);
+    if (window.MotoData && window.MotoData.db) {
+      await this._upsertDirectoryMembership(cleanEmail, {
+        workspaceId: this.getActiveWorkspaceId(),
+        workspaceName: this.getActiveWorkspaceName(),
+        roleKey: rk,
+        role: this.ROLE_DEFS[rk].label,
+        joinedAt: new Date().toISOString()
+      });
+    }
     if (window.MotoData && window.MotoData.logAudit) {
-      window.MotoData.logAudit('Creación', 'Seguridad', `Creó usuario ${cleanName} (${newUser.role})`);
+      window.MotoData.logAudit('Creación', 'Colaboradores', `Agregó colaborador ${cleanName} (${newUser.role})`);
     }
     return { success: true, user: this._toSafeSession(newUser) };
   },
@@ -2054,6 +2625,12 @@ window.AuthManager = {
     if (updates.roleKey && this.ROLE_DEFS[updates.roleKey] && users[idx].roleKey !== 'owner') {
       users[idx].roleKey = updates.roleKey;
       users[idx].role = this.ROLE_DEFS[updates.roleKey].label;
+      if (!Array.isArray(updates.permissions)) {
+        users[idx].permissions = this.sanitizePermissions(updates.roleKey, this.ROLE_DEFS[updates.roleKey].perms);
+      }
+    }
+    if (Array.isArray(updates.permissions) && users[idx].roleKey !== 'owner') {
+      users[idx].permissions = this.sanitizePermissions(users[idx].roleKey, updates.permissions);
     }
     if (typeof updates.active === 'boolean' && users[idx].roleKey !== 'owner') {
       users[idx].active = updates.active;
@@ -2066,7 +2643,7 @@ window.AuthManager = {
         return {
           success: false,
           needsEmailReset: true,
-          message: 'Esta cuenta usa Firebase Authentication. Pulsa "Enviar correo" para mandarle un enlace de restablecimiento.'
+          message: 'Esta cuenta usa Firebase Authentication. Pulsa "Correo clave" para mandarle un enlace de restablecimiento.'
         };
       }
       const np = String(updates.newPassword).trim();
@@ -2078,8 +2655,16 @@ window.AuthManager = {
 
     this._saveUsersLocal(users);
     await this._pushUsersToCloud(users);
+    if (users[idx].email && window.MotoData && window.MotoData.db) {
+      await this._upsertDirectoryMembership(users[idx].email, {
+        workspaceId: this.getActiveWorkspaceId(),
+        workspaceName: this.getActiveWorkspaceName(),
+        roleKey: users[idx].roleKey,
+        role: users[idx].role
+      });
+    }
     if (window.MotoData && window.MotoData.logAudit) {
-      window.MotoData.logAudit('Edición', 'Seguridad', `Actualizó permisos/estado de ${users[idx].name}`);
+      window.MotoData.logAudit('Edición', 'Colaboradores', `Actualizó permisos/estado de ${users[idx].name}`);
     }
     return { success: true };
   },
@@ -2097,8 +2682,11 @@ window.AuthManager = {
     const filtered = users.filter(u => u.id !== userId);
     this._saveUsersLocal(filtered);
     await this._pushUsersToCloud(filtered);
+    if (target.email && window.MotoData && window.MotoData.db) {
+      await this._removeDirectoryMembership(target.email, this.getActiveWorkspaceId());
+    }
     if (window.MotoData && window.MotoData.logAudit) {
-      window.MotoData.logAudit('Eliminación', 'Seguridad', `Eliminó usuario ${target.name} (${target.email})`);
+      window.MotoData.logAudit('Eliminación', 'Colaboradores', `Eliminó colaborador ${target.name} (${target.email})`);
     }
     return { success: true };
   },
@@ -2316,6 +2904,7 @@ window.AuthManager = {
       auth.signOut().catch(() => {});
     }
     this._clearSessionStorage();
+    this._setActiveWorkspaceId('');
     if (window.MotoData && typeof window.MotoData.onLogout === 'function') {
       window.MotoData.onLogout();
     }

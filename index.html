@@ -208,7 +208,12 @@
 </nav>
 </div>
 <!-- Multi-admin Footer Identity -->
-<div class="p-gutter-md border-t border-light-outline-variant flex items-center justify-between gap-gutter-sm">
+<div class="border-t border-light-outline-variant flex flex-col">
+<div class="hidden px-gutter-md pt-gutter-sm pb-1" id="sidebar-workspace-wrap">
+<label class="font-label text-[10px] uppercase tracking-wide text-light-outline block mb-1" for="sidebar-workspace-switcher">Flota activa</label>
+<select class="w-full h-8 rounded border border-light-outline-variant bg-light-surface px-2 font-body text-xs text-light-on-surface" id="sidebar-workspace-switcher"></select>
+</div>
+<div class="p-gutter-md flex items-center justify-between gap-gutter-sm">
 <div class="flex items-center gap-gutter-sm min-w-0 flex-1">
 <div class="w-9 h-9 rounded-full bg-light-primary text-light-on-primary flex items-center justify-center shrink-0 font-bold" id="sidebar-user-avatar">--</div>
 <div class="min-w-0 flex-1">
@@ -223,6 +228,7 @@
 <button id="btn-sidebar-logout" class="p-1.5 rounded text-light-on-surface-variant hover:text-light-error hover:bg-light-surface-container transition-colors" title="Cerrar sesión" type="button">
 <span class="material-symbols-outlined text-[20px]">logout</span>
 </button>
+</div>
 </div>
 </div>
 </aside>
@@ -2543,9 +2549,10 @@ El conductor asignado es el mismo dueño / propietario del vehículo
 <span class="material-symbols-outlined text-[14px]">verified_user</span>
 <span id="auth-security-pill-text">Acceso privado con correo y contraseña</span>
 </div>
-<div class="hidden items-center gap-1 bg-light-surface-container-low p-1 rounded-lg border border-light-outline-variant w-full mt-2" id="auth-tabs-bar" role="tablist">
+<div class="flex items-center gap-1 bg-light-surface-container-low p-1 rounded-lg border border-light-outline-variant w-full mt-2" id="auth-tabs-bar" role="tablist">
 <button class="auth-tab flex-1 py-1.5 rounded font-label text-label-sm bg-light-surface-container-lowest text-light-on-surface font-bold shadow-xs transition-all" data-auth-mode="login" id="tab-auth-login" role="tab" type="button">Iniciar Sesión</button>
-<button class="auth-tab flex-1 py-1.5 rounded font-label text-label-sm text-light-on-surface-variant hover:text-light-on-surface font-medium transition-all" data-auth-mode="register" id="tab-auth-register" role="tab" type="button">Configurar Dueño</button>
+<button class="auth-tab flex-1 py-1.5 rounded font-label text-label-sm text-light-on-surface-variant hover:text-light-on-surface font-medium transition-all" data-auth-mode="signup" id="tab-auth-signup" role="tab" type="button">Crear Cuenta</button>
+<button class="auth-tab hidden flex-1 py-1.5 rounded font-label text-label-sm text-light-on-surface-variant hover:text-light-on-surface font-medium transition-all" data-auth-mode="register" id="tab-auth-register" role="tab" type="button">Configurar Dueño</button>
 </div>
 </header>
 
@@ -2582,8 +2589,66 @@ El conductor asignado es el mismo dueño / propietario del vehículo
 Ingresar al Sistema
 </button>
 <p class="text-[11px] font-body text-light-outline text-center pt-1 border-t border-light-outline-variant/60">
-El registro público está desactivado. Solo usuarios autorizados por el Administrador Principal pueden ingresar.
+¿Tienes tu propia flota? Pulsa <strong>Crear Cuenta</strong> arriba para llevar un control 100% independiente. Si te invitaron, abre el enlace de invitación.
 </p>
+</form>
+
+<!-- Formulario Crear Cuenta Nueva (Flota 100% independiente) -->
+<form autocomplete="off" class="hidden flex-col gap-gutter-sm" id="signup-form">
+<div class="p-2.5 rounded bg-light-secondary-container/40 border border-light-primary/30 text-xs font-body text-light-on-surface">
+<strong>Tu propia flota independiente:</strong> Esta cuenta tendrá su propia base de datos privada y separada de otras empresas.
+</div>
+<label class="flex flex-col gap-1">
+<span class="font-label text-label-sm text-light-on-surface font-semibold">Nombre de tu negocio / flota *</span>
+<input class="w-full px-3 py-2 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-body text-body-md focus:border-light-primary focus:ring-light-primary" id="signup-business-name" placeholder="Ej. Motocarros El Sol" required="" type="text"/>
+</label>
+<label class="flex flex-col gap-1">
+<span class="font-label text-label-sm text-light-on-surface font-semibold">Tu nombre completo *</span>
+<input class="w-full px-3 py-2 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-body text-body-md focus:border-light-primary focus:ring-light-primary" id="signup-name" placeholder="Ej. Carlos Pérez" required="" type="text"/>
+</label>
+<label class="flex flex-col gap-1">
+<span class="font-label text-label-sm text-light-on-surface font-semibold">Correo electrónico *</span>
+<input autocomplete="email" class="w-full px-3 py-2 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-body text-body-md focus:border-light-primary focus:ring-light-primary" id="signup-email" placeholder="tu-correo@gmail.com" required="" type="email"/>
+</label>
+<label class="flex flex-col gap-1">
+<span class="font-label text-label-sm text-light-on-surface font-semibold">Contraseña (mín. 6 caracteres) *</span>
+<div class="relative">
+<input autocomplete="new-password" class="w-full pl-3 pr-10 py-2 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-mono text-mono-sm focus:border-light-primary focus:ring-light-primary" id="signup-password" placeholder="Mínimo 6 caracteres" required="" type="password"/>
+<button aria-label="Mostrar u ocultar contraseña" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-light-on-surface-variant hover:text-light-on-surface p-1" id="toggle-signup-pass" type="button">
+<span class="material-symbols-outlined text-[18px]">visibility</span>
+</button>
+</div>
+</label>
+<button class="w-full py-2.5 rounded bg-light-primary text-light-on-primary font-label text-label-md font-bold hover:bg-light-primary-container transition-colors shadow-sm mt-1" id="btn-signup-submit" type="submit">
+Crear mi Cuenta Privada
+</button>
+</form>
+
+<!-- Panel Aceptar Invitación de Colaborador -->
+<form autocomplete="off" class="hidden flex-col gap-gutter-sm" id="invite-accept-form">
+<div class="p-3 rounded bg-success-container/60 border border-success/40 text-xs font-body text-on-success-container flex flex-col gap-1.5">
+<p class="font-bold text-sm" id="invite-accept-title">¡Has sido invitado a colaborar!</p>
+<p id="invite-accept-summary"></p>
+<div class="flex flex-wrap gap-1 pt-0.5" id="invite-accept-perms"></div>
+</div>
+<label class="flex flex-col gap-1">
+<span class="font-label text-label-sm text-light-on-surface font-semibold">Correo invitado</span>
+<input class="w-full px-3 py-2 rounded border border-light-outline-variant bg-light-surface-container-low text-light-on-surface-variant font-body text-body-sm" id="invite-accept-email" readonly="" type="email"/>
+</label>
+<label class="flex flex-col gap-1">
+<span class="font-label text-label-sm text-light-on-surface font-semibold">Tu nombre completo *</span>
+<input class="w-full px-3 py-2 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-body text-body-md focus:border-light-primary" id="invite-accept-name" required="" type="text"/>
+</label>
+<label class="flex flex-col gap-1">
+<span class="font-label text-label-sm text-light-on-surface font-semibold">Crea tu contraseña (o ingresa la actual si ya tienes cuenta) *</span>
+<input autocomplete="new-password" class="w-full px-3 py-2 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-mono text-mono-sm focus:border-light-primary" id="invite-accept-password" placeholder="Mínimo 6 caracteres" required="" type="password"/>
+</label>
+<button class="w-full py-2.5 rounded bg-light-primary text-light-on-primary font-label text-label-md font-bold hover:bg-light-primary-container transition-colors shadow-sm" id="btn-invite-accept-submit" type="submit">
+Aceptar Invitación y Entrar
+</button>
+<button class="w-full py-2 rounded border border-light-outline-variant text-light-on-surface font-label text-label-sm font-semibold hover:bg-light-surface-container-low" id="btn-invite-cancel" type="button">
+Ir a Iniciar Sesión
+</button>
 </form>
 
 <!-- Formulario Configuración Inicial (Solo visible si NO existe Administrador Principal aún) -->
@@ -2704,48 +2769,118 @@ Volver al Inicio de Sesión
 
 <!-- Navigation Tabs -->
 <div class="flex flex-wrap items-center gap-1.5 bg-light-surface-container-low p-1 rounded border border-light-outline-variant" role="tablist">
-<button class="sec-tab-btn px-3 py-1.5 rounded font-label text-label-sm bg-light-surface-container-lowest text-light-on-surface font-bold shadow-xs" data-sec-tab="users" id="sec-tab-btn-users" type="button">Usuarios y Roles</button>
+<button class="sec-tab-btn px-3 py-1.5 rounded font-label text-label-sm bg-light-surface-container-lowest text-light-on-surface font-bold shadow-xs" data-sec-tab="users" id="sec-tab-btn-users" type="button">Colaboradores y Permisos</button>
 <button class="sec-tab-btn px-3 py-1.5 rounded font-label text-label-sm text-light-on-surface-variant hover:text-light-on-surface" data-sec-tab="audit" id="sec-tab-btn-audit" type="button">Historial de Turnos (Auditoría)</button>
 <button class="sec-tab-btn px-3 py-1.5 rounded font-label text-label-sm text-light-on-surface-variant hover:text-light-on-surface" data-sec-tab="account" id="sec-tab-btn-account" type="button">Mi Contraseña y Protección</button>
 </div>
 
-<!-- TAB 1: USUARIOS Y PERMISOS (Solo Administrador Principal) -->
+<!-- TAB 1: COLABORADORES, INVITACIONES Y PERMISOS (Solo Administrador Principal) -->
 <section class="flex flex-col gap-gutter-md" id="sec-panel-users">
-<form class="p-gutter-md bg-light-surface-container-low rounded-md border border-light-outline-variant grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5 items-end" id="sec-create-user-form">
+<div class="p-gutter-md bg-light-surface-container-low rounded-md border border-light-outline-variant flex flex-col gap-3">
+<div class="flex flex-wrap items-center justify-between gap-2">
+<div>
+<h3 class="font-label text-label-md font-bold text-light-on-surface">Invitar o agregar colaborador a tu flota</h3>
+<p class="font-body text-xs text-light-on-surface-variant">Elige el rol y marca exactamente qué permisos tendrá antes de enviar la invitación.</p>
+</div>
+<div class="inline-flex bg-light-surface rounded p-0.5 border border-light-outline-variant text-[11px] font-label">
+<button class="px-2.5 py-1 rounded bg-light-primary text-light-on-primary font-semibold" id="btn-mode-invite" type="button">Por Invitación (Enlace)</button>
+<button class="px-2.5 py-1 rounded text-light-on-surface-variant" id="btn-mode-direct" type="button">Crear Directo</button>
+</div>
+</div>
+
+<form class="flex flex-col gap-3" id="sec-create-user-form">
+<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5 items-end">
 <div class="lg:col-span-3 flex flex-col gap-1">
 <label class="font-label text-label-xs text-light-on-surface" for="sec-new-name">Nombre completo *</label>
-<input class="h-9 rounded border border-light-outline-variant bg-light-surface px-2.5 font-body text-body-sm" id="sec-new-name" placeholder="Ej. Segundo Admin / Socio" required="" type="text"/>
+<input class="h-9 rounded border border-light-outline-variant bg-light-surface px-2.5 font-body text-body-sm" id="sec-new-name" placeholder="Ej. Laura Gómez" required="" type="text"/>
 </div>
-<div class="lg:col-span-3 flex flex-col gap-1">
+<div class="lg:col-span-4 flex flex-col gap-1">
 <label class="font-label text-label-xs text-light-on-surface" for="sec-new-email">Correo electrónico *</label>
-<input class="h-9 rounded border border-light-outline-variant bg-light-surface px-2.5 font-body text-body-sm" id="sec-new-email" placeholder="usuario@correo.com" required="" type="email"/>
+<input class="h-9 rounded border border-light-outline-variant bg-light-surface px-2.5 font-body text-body-sm" id="sec-new-email" placeholder="colaborador@gmail.com" required="" type="email"/>
 </div>
 <div class="lg:col-span-3 flex flex-col gap-1">
-<label class="font-label text-label-xs text-light-on-surface" for="sec-new-role">Rol y Permisos *</label>
+<label class="font-label text-label-xs text-light-on-surface" for="sec-new-role">Rol base *</label>
 <select class="h-9 rounded border border-light-outline-variant bg-light-surface px-2 font-body text-body-sm" id="sec-new-role">
-<option value="admin">Co-Administrador (Control operativo)</option>
-<option value="operator">Operador (Solo Ingresar · Sin editar ni borrar)</option>
+<option value="supervisor">Supervisor</option>
+<option value="operator">Operario</option>
+<option value="admin">Co-Administrador</option>
 </select>
 </div>
-<div class="lg:col-span-2 flex flex-col gap-1">
+<div class="hidden lg:col-span-2 flex-col gap-1" id="sec-new-password-wrap">
 <label class="font-label text-label-xs text-light-on-surface" for="sec-new-password">Contraseña *</label>
-<input class="h-9 rounded border border-light-outline-variant bg-light-surface px-2.5 font-mono text-mono-sm" id="sec-new-password" placeholder="Mín. 6 chars" required="" type="password"/>
+<input class="h-9 rounded border border-light-outline-variant bg-light-surface px-2.5 font-mono text-mono-sm" id="sec-new-password" placeholder="Mín. 6 chars" type="password"/>
 </div>
-<button class="lg:col-span-1 h-9 px-3 rounded bg-light-primary text-light-on-primary font-label text-label-sm font-bold hover:bg-light-primary-container" type="submit">Crear</button>
+<div class="lg:col-span-2" id="sec-submit-col">
+<button class="h-9 w-full px-3 rounded bg-light-primary text-light-on-primary font-label text-label-sm font-bold hover:bg-light-primary-container whitespace-nowrap" id="sec-create-user-submit" type="submit">Generar Invitación</button>
+</div>
+</div>
+
+<div class="pt-2 border-t border-light-outline-variant/60 flex flex-col gap-1.5">
+<span class="font-label text-label-xs font-semibold text-light-on-surface">Permisos asignados (puedes marcar o desmarcar libremente):</span>
+<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2" id="sec-invite-perms-grid"></div>
+</div>
 </form>
 
+<!-- Caja para compartir invitación recién generada -->
+<div class="hidden p-3 rounded border border-success/40 bg-success-container/50 flex-col gap-2" id="sec-invite-share-box">
+<p class="font-label text-xs font-bold text-on-success-container" id="sec-invite-share-title">✅ Invitación lista para enviar</p>
+<div class="flex flex-col sm:flex-row gap-2">
+<input class="flex-1 h-8 rounded border border-light-outline-variant bg-light-surface px-2 font-mono text-[11px] text-light-on-surface" id="sec-invite-share-link" readonly="" type="text"/>
+<div class="flex flex-wrap items-center gap-1.5">
+<button class="h-8 px-2.5 rounded bg-light-primary text-light-on-primary font-label text-xs font-semibold hover:bg-light-primary-container" id="btn-copy-invite-link" type="button">Copiar enlace</button>
+<a class="h-8 px-2.5 inline-flex items-center rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-label text-xs font-semibold hover:bg-light-surface-container" id="btn-email-invite-link" target="_blank">Enviar por correo</a>
+<a class="h-8 px-2.5 inline-flex items-center rounded border border-light-outline-variant bg-light-surface text-success font-label text-xs font-semibold hover:bg-light-surface-container" id="btn-wa-invite-link" rel="noopener" target="_blank">WhatsApp</a>
+</div>
+</div>
+</div>
+</div>
+
+<!-- Editor de permisos para colaborador existente -->
+<div class="hidden p-gutter-md bg-light-secondary-container/30 rounded-md border border-light-primary/30 flex-col gap-2.5" id="sec-edit-perms-box">
+<div class="flex items-center justify-between gap-2">
+<p class="font-label text-label-sm font-bold text-light-on-surface" id="sec-edit-perms-title">Editar permisos de colaborador</p>
+<button class="text-xs font-label text-light-outline hover:text-light-on-surface" id="btn-cancel-edit-perms" type="button">Cancelar</button>
+</div>
+<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2" id="sec-edit-perms-grid"></div>
+<div class="flex justify-end gap-2">
+<button class="h-8 px-4 rounded bg-light-primary text-light-on-primary font-label text-xs font-bold hover:bg-light-primary-container" id="btn-save-edit-perms" type="button">Guardar Permisos</button>
+</div>
+</div>
+
+<!-- Colaboradores activos -->
+<div class="flex flex-col gap-1.5">
+<h4 class="font-label text-label-sm font-bold text-light-on-surface">Colaboradores activos en tu flota</h4>
 <div class="border border-light-outline-variant rounded overflow-x-auto">
 <table class="w-full text-left border-collapse">
 <thead>
 <tr class="bg-light-surface-container-low border-b border-light-outline-variant">
 <th class="px-3 py-2 font-label text-label-sm text-light-on-surface-variant">Usuario</th>
-<th class="px-3 py-2 font-label text-label-sm text-light-on-surface-variant">Rol</th>
+<th class="px-3 py-2 font-label text-label-sm text-light-on-surface-variant">Rol y Permisos</th>
 <th class="px-3 py-2 font-label text-label-sm text-light-on-surface-variant">Estado</th>
 <th class="px-3 py-2 font-label text-label-sm text-light-on-surface-variant text-right">Acciones</th>
 </tr>
 </thead>
 <tbody class="divide-y divide-light-outline-variant" id="sec-users-tbody"></tbody>
 </table>
+</div>
+</div>
+
+<!-- Invitaciones pendientes / historial -->
+<div class="flex flex-col gap-1.5">
+<h4 class="font-label text-label-sm font-bold text-light-on-surface">Invitaciones enviadas</h4>
+<div class="border border-light-outline-variant rounded overflow-x-auto">
+<table class="w-full text-left border-collapse">
+<thead>
+<tr class="bg-light-surface-container-low border-b border-light-outline-variant">
+<th class="px-3 py-2 font-label text-label-xs text-light-on-surface-variant">Invitado</th>
+<th class="px-3 py-2 font-label text-label-xs text-light-on-surface-variant">Rol / Permisos</th>
+<th class="px-3 py-2 font-label text-label-xs text-light-on-surface-variant">Estado</th>
+<th class="px-3 py-2 font-label text-label-xs text-light-on-surface-variant text-right">Acciones</th>
+</tr>
+</thead>
+<tbody class="divide-y divide-light-outline-variant" id="sec-invitations-tbody"></tbody>
+</table>
+</div>
 </div>
 </section>
 

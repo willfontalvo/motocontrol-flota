@@ -1,0 +1,38 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Reglas recomendadas para aplicar en Firebase Console DESPUES de habilitar
+    // Authentication -> Sign-in method -> Correo electronico/contrasena.
+    // Bloquean cualquier lectura/escritura anonima desde internet.
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // Flota principal existente (Wilberto) y su configuracion de seguridad
+    match /motocontrol_app/{docId} {
+      allow read, write: if isSignedIn();
+    }
+
+    // Flotas independientes (cada nueva cuenta creada con "Crear Cuenta")
+    match /motocontrol_workspaces/{workspaceId} {
+      allow read, write: if isSignedIn();
+
+      match /data/{docId} {
+        allow read, write: if isSignedIn();
+      }
+    }
+
+    // Directorio de membresias (correo hasheado -> flotas asignadas)
+    match /motocontrol_directory/{emailHash} {
+      allow read, write: if isSignedIn();
+    }
+
+    // Invitaciones: lectura directa solo por token unico (sin listar publicamente)
+    match /motocontrol_invitations/{token} {
+      allow get: if true;
+      allow list: if isSignedIn();
+      allow create, update, delete: if isSignedIn();
+    }
+  }
+}
