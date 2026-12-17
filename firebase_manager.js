@@ -2488,7 +2488,22 @@ window.AuthManager = {
     // Llamar SIEMPRE a Firebase Auth real (antes podía simular éxito sin enviar si Firestore bloqueaba la lectura sin sesión)
     try {
       auth.languageCode = 'es';
-      await auth.sendPasswordResetEmail(targetEmail);
+      const actionUrl = (typeof window !== 'undefined' && window.location && /^https?:/.test(window.location.protocol))
+        ? `${window.location.origin}${window.location.pathname}`
+        : '';
+      if (actionUrl) {
+        try {
+          await auth.sendPasswordResetEmail(targetEmail, { url: actionUrl });
+        } catch (uriErr) {
+          if (uriErr && uriErr.code === 'auth/unauthorized-continue-uri') {
+            await auth.sendPasswordResetEmail(targetEmail);
+          } else {
+            throw uriErr;
+          }
+        }
+      } else {
+        await auth.sendPasswordResetEmail(targetEmail);
+      }
       this._setLockState({ attempts: 0, lockedUntil: 0 });
       return {
         success: true,
@@ -2518,6 +2533,58 @@ window.AuthManager = {
         return { success: false, code, message: 'El correo electrónico registrado no es válido.' };
       }
       return { success: false, code, message: 'No se pudo enviar el correo: ' + ((err && err.message) || code || 'error desconocido') };
+    }
+  },
+
+  async verifyPasswordResetCode(oobCode) {
+    const auth = this._getAuth();
+    if (!auth || typeof auth.verifyPasswordResetCode !== 'function') {
+      return { success: false, message: 'Firebase Authentication no está disponible. Recarga la página e intenta de nuevo.' };
+    }
+    const code = String(oobCode || '').trim();
+    if (!code) {
+      return { success: false, message: 'El enlace de restablecimiento no es válido.' };
+    }
+    try {
+      const email = await auth.verifyPasswordResetCode(code);
+      return { success: true, email };
+    } catch (err) {
+      const ec = String((err && err.code) || '');
+      if (ec === 'auth/expired-action-code') {
+        return { success: false, code: ec, message: 'Este enlace ya venció. Solicita un nuevo correo de restablecimiento.' };
+      }
+      if (ec === 'auth/invalid-action-code') {
+        return { success: false, code: ec, message: 'Este enlace ya fue usado o no es válido. Solicita uno nuevo.' };
+      }
+      return { success: false, code: ec, message: 'No se pudo validar el enlace: ' + ((err && err.message) || ec || 'error') };
+    }
+  },
+
+  async confirmPasswordReset(oobCode, newPassword) {
+    const auth = this._getAuth();
+    if (!auth || typeof auth.confirmPasswordReset !== 'function') {
+      return { success: false, message: 'Firebase Authentication no está disponible. Recarga la página.' };
+    }
+    const code = String(oobCode || '').trim();
+    const np = String(newPassword || '').trim();
+    if (!code) return { success: false, message: 'Enlace inválido.' };
+    if (np.length < 6) return { success: false, message: 'La nueva contraseña debe tener mínimo 6 caracteres.' };
+    try {
+      await auth.confirmPasswordReset(code, np);
+      this._setLockState({ attempts: 0, lockedUntil: 0 });
+      return { success: true };
+    } catch (err) {
+      const ec = String((err && err.code) || '');
+      if (ec === 'auth/expired-action-code') {
+        return { success: false, code: ec, message: 'El enlace venció. Solicita un nuevo correo.' };
+      }
+      if (ec === 'auth/invalid-action-code') {
+        return { success: false, code: ec, message: 'El enlace ya fue utilizado o no es válido.' };
+      }
+      if (ec === 'auth/weak-password') {
+        return { success: false, code: ec, message: 'La contraseña es muy débil. Usa al menos 6 caracteres combinando letras y números.' };
+      }
+      return { success: false, code: ec, message: 'No se pudo guardar la contraseña: ' + ((err && err.message) || ec || 'error') };
     }
   },
 

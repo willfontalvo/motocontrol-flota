@@ -2624,6 +2624,46 @@ Crear mi Cuenta Privada
 </button>
 </form>
 
+<!-- Panel Restablecer Contraseña (desde enlace del correo ?mode=resetPassword&oobCode=...) -->
+<form autocomplete="off" class="hidden flex-col gap-gutter-md" id="reset-password-form">
+<div class="p-3.5 rounded-lg bg-light-secondary-container/40 border border-light-primary/30 flex items-start gap-3">
+<div class="w-9 h-9 rounded-full bg-light-primary text-light-on-primary flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-[20px]">lock_reset</span>
+</div>
+<div class="min-w-0 flex-1">
+<p class="font-headline text-sm font-bold text-light-on-surface leading-tight">Crea tu nueva contraseña</p>
+<p class="font-body text-xs text-light-on-surface-variant mt-0.5 truncate">Cuenta: <strong class="font-mono text-light-primary" id="reset-email-badge">verificando...</strong></p>
+</div>
+</div>
+<label class="flex flex-col gap-1">
+<span class="font-label text-label-sm text-light-on-surface font-semibold">Nueva contraseña (mín. 6 caracteres) *</span>
+<div class="relative">
+<span class="material-symbols-outlined text-[18px] text-light-on-surface-variant absolute left-3 top-1/2 -translate-y-1/2">lock</span>
+<input autocomplete="new-password" class="w-full pl-9 pr-10 py-2.5 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-mono text-mono-md focus:border-light-primary focus:ring-light-primary" id="reset-new-password" placeholder="Escribe tu nueva contraseña" required="" type="password"/>
+<button aria-label="Mostrar u ocultar nueva contraseña" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-light-on-surface-variant hover:text-light-on-surface p-1" id="toggle-reset-new-pass" type="button">
+<span class="material-symbols-outlined text-[18px]">visibility</span>
+</button>
+</div>
+</label>
+<label class="flex flex-col gap-1">
+<span class="font-label text-label-sm text-light-on-surface font-semibold">Repite la nueva contraseña *</span>
+<div class="relative">
+<span class="material-symbols-outlined text-[18px] text-light-on-surface-variant absolute left-3 top-1/2 -translate-y-1/2">verified_user</span>
+<input autocomplete="new-password" class="w-full pl-9 pr-10 py-2.5 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-mono text-mono-md focus:border-light-primary focus:ring-light-primary" id="reset-confirm-password" placeholder="Confirma tu nueva contraseña" required="" type="password"/>
+<button aria-label="Mostrar u ocultar confirmación" class="absolute right-2.5 top-1/2 -translate-y-1/2 text-light-on-surface-variant hover:text-light-on-surface p-1" id="toggle-reset-confirm-pass" type="button">
+<span class="material-symbols-outlined text-[18px]">visibility</span>
+</button>
+</div>
+</label>
+<p class="hidden text-xs font-label font-semibold px-2.5 py-1.5 rounded border" id="reset-match-hint"></p>
+<button class="w-full py-2.5 rounded bg-light-primary text-light-on-primary font-label text-label-md font-bold hover:bg-light-primary-container transition-colors shadow-sm" id="btn-reset-submit" type="submit">
+Guardar Nueva Contraseña
+</button>
+<button class="w-full py-2 rounded border border-light-outline-variant text-light-on-surface font-label text-label-sm font-semibold hover:bg-light-surface-container-low transition-colors" id="btn-reset-back-login" type="button">
+Volver al Inicio de Sesión
+</button>
+</form>
+
 <!-- Panel Aceptar Invitación de Colaborador -->
 <form autocomplete="off" class="hidden flex-col gap-gutter-sm" id="invite-accept-form">
 <div class="p-3 rounded bg-success-container/60 border border-success/40 text-xs font-body text-on-success-container flex flex-col gap-1.5">
@@ -2919,7 +2959,7 @@ Volver al Inicio de Sesión
 
 <!-- TAB 3: MI CONTRASEÑA Y NIVEL DE PROTECCIÓN -->
 <section class="hidden flex-col gap-gutter-md" id="sec-panel-account">
-<form class="p-gutter-md bg-light-surface-container-low rounded-md border border-light-outline-variant grid grid-cols-1 sm:grid-cols-3 gap-3 items-end" id="sec-change-pass-form">
+<form class="p-gutter-md bg-light-surface-container-low rounded-md border border-light-outline-variant grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end" id="sec-change-pass-form">
 <div class="flex flex-col gap-1">
 <label class="font-label text-label-xs text-light-on-surface" for="sec-curr-pass">Contraseña actual *</label>
 <input class="h-9 rounded border border-light-outline-variant bg-light-surface px-2.5 font-mono text-mono-sm" id="sec-curr-pass" required="" type="password"/>
@@ -2927,6 +2967,10 @@ Volver al Inicio de Sesión
 <div class="flex flex-col gap-1">
 <label class="font-label text-label-xs text-light-on-surface" for="sec-next-pass">Nueva contraseña (mín. 6) *</label>
 <input class="h-9 rounded border border-light-outline-variant bg-light-surface px-2.5 font-mono text-mono-sm" id="sec-next-pass" required="" type="password"/>
+</div>
+<div class="flex flex-col gap-1">
+<label class="font-label text-label-xs text-light-on-surface" for="sec-confirm-next-pass">Repite la nueva clave *</label>
+<input class="h-9 rounded border border-light-outline-variant bg-light-surface px-2.5 font-mono text-mono-sm" id="sec-confirm-next-pass" required="" type="password"/>
 </div>
 <button class="h-9 px-4 rounded bg-light-primary text-light-on-primary font-label text-label-sm font-bold hover:bg-light-primary-container" type="submit">Actualizar Contraseña</button>
 </form>

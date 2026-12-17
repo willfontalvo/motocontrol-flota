@@ -507,6 +507,7 @@
     const signupForm = document.getElementById('signup-form');
     const registerForm = document.getElementById('register-form');
     const inviteAcceptForm = document.getElementById('invite-accept-form');
+    const resetPasswordForm = document.getElementById('reset-password-form');
     const forgotPanel = document.getElementById('forgot-panel');
     const forgotEmailForm = document.getElementById('forgot-email-form');
     const forgotForm = document.getElementById('forgot-form');
@@ -515,6 +516,9 @@
     let activeAuthMode = 'login';
     let pendingInviteToken = null;
     let inviteModeChecked = false;
+    let pendingResetOobCode = null;
+    let pendingResetEmail = '';
+    let resetCodeChecked = false;
     let collabFormMode = 'invite';
     let editingUserId = null;
 
@@ -555,6 +559,7 @@
       else if (mode === 'register' && canSetup) effectiveMode = 'register';
       else if (mode === 'forgot') effectiveMode = 'forgot';
       else if (mode === 'invite' && pendingInviteToken) effectiveMode = 'invite';
+      else if (mode === 'reset' && pendingResetOobCode) effectiveMode = 'reset';
       activeAuthMode = effectiveMode;
 
       setTabStyle(tabLogin, effectiveMode === 'login');
@@ -566,6 +571,7 @@
       setFormVis(registerForm, effectiveMode === 'register');
       setFormVis(forgotPanel, effectiveMode === 'forgot');
       setFormVis(inviteAcceptForm, effectiveMode === 'invite');
+      setFormVis(resetPasswordForm, effectiveMode === 'reset');
 
       if (effectiveMode === 'forgot') {
         const loginIdVal = document.getElementById('login-identifier')?.value.trim();
@@ -600,6 +606,88 @@
     bindPasswordToggle('toggle-signup-pass', 'signup-password', 18);
     bindPasswordToggle('toggle-forgot-rec-key', 'forgot-recovery-key', 18);
     bindPasswordToggle('toggle-forgot-new-pass', 'forgot-new-password', 17);
+    bindPasswordToggle('toggle-reset-new-pass', 'reset-new-password', 18);
+    bindPasswordToggle('toggle-reset-confirm-pass', 'reset-confirm-password', 18);
+
+    function clearAuthQueryParams() {
+      if (window.history && window.history.replaceState) {
+        window.history.replaceState({}, document.title, window.location.pathname + window.location.hash);
+      }
+    }
+
+    function updateResetMatchHint() {
+      const hint = document.getElementById('reset-match-hint');
+      const p1 = document.getElementById('reset-new-password')?.value || '';
+      const p2 = document.getElementById('reset-confirm-password')?.value || '';
+      if (!hint) return;
+      if (!p1 && !p2) {
+        hint.classList.add('hidden');
+        return;
+      }
+      hint.classList.remove('hidden');
+      if (p1.length < 6) {
+        hint.textContent = 'La contraseña debe tener al menos 6 caracteres.';
+        hint.className = 'text-xs font-label font-semibold px-2.5 py-1.5 rounded border border-warning/40 bg-warning-container text-on-warning-container';
+      } else if (!p2) {
+        hint.textContent = 'Ahora repite la nueva contraseña abajo para confirmarla.';
+        hint.className = 'text-xs font-label font-semibold px-2.5 py-1.5 rounded border border-light-outline-variant bg-light-surface-container-low text-light-on-surface-variant';
+      } else if (p1 !== p2) {
+        hint.textContent = 'Las contraseñas no coinciden.';
+        hint.className = 'text-xs font-label font-semibold px-2.5 py-1.5 rounded border border-light-error bg-light-error-container text-light-on-error-container';
+      } else {
+        hint.textContent = '✅ Las contraseñas coinciden.';
+        hint.className = 'text-xs font-label font-semibold px-2.5 py-1.5 rounded border border-success bg-success-container text-on-success-container';
+      }
+    }
+
+    document.getElementById('reset-new-password')?.addEventListener('input', updateResetMatchHint);
+    document.getElementById('reset-confirm-password')?.addEventListener('input', updateResetMatchHint);
+    document.getElementById('btn-reset-back-login')?.addEventListener('click', () => {
+      pendingResetOobCode = null;
+      pendingResetEmail = '';
+      clearAuthQueryParams();
+      setAuthMode('login');
+      syncAuthChrome();
+    });
+
+    if (resetPasswordForm) {
+      resetPasswordForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (!window.AuthManager || !pendingResetOobCode) return;
+        const p1 = document.getElementById('reset-new-password')?.value.trim() || '';
+        const p2 = document.getElementById('reset-confirm-password')?.value.trim() || '';
+        if (p1.length < 6) {
+          showFeedback('La nueva contraseña debe tener mínimo 6 caracteres.', true);
+          return;
+        }
+        if (p1 !== p2) {
+          showFeedback('Las contraseñas no coinciden. Verifica ambos campos.', true);
+          return;
+        }
+        const btn = document.getElementById('btn-reset-submit');
+        if (btn) { btn.disabled = true; btn.textContent = 'Guardando...'; }
+        try {
+          const res = await window.AuthManager.confirmPasswordReset(pendingResetOobCode, p1);
+          if (res.success) {
+            const recoveredEmail = pendingResetEmail;
+            pendingResetOobCode = null;
+            pendingResetEmail = '';
+            resetPasswordForm.reset();
+            updateResetMatchHint();
+            clearAuthQueryParams();
+            const loginIdInp = document.getElementById('login-identifier');
+            if (loginIdInp && recoveredEmail) loginIdInp.value = recoveredEmail;
+            setAuthMode('login', true);
+            syncAuthChrome();
+            showFeedback('✅ ¡Contraseña actualizada correctamente! Ya puedes iniciar sesión con tu nueva clave.', false);
+          } else {
+            showFeedback('⚠️ ' + res.message, true);
+          }
+        } finally {
+          if (btn) { btn.disabled = false; btn.textContent = 'Guardar Nueva Contraseña'; }
+        }
+      });
+    }
 
     if (forgotManualDetails) {
       forgotManualDetails.addEventListener('toggle', () => {
@@ -727,15 +815,17 @@
     function syncAuthChrome() {
       const canSetup = window.AuthManager && window.AuthManager.needsInitialSetup();
       if (authTabsBar) {
-        authTabsBar.classList.remove('hidden');
-        authTabsBar.classList.add('flex');
+        const hideTabs = activeAuthMode === 'reset' || activeAuthMode === 'invite';
+        authTabsBar.classList.toggle('hidden', hideTabs);
+        authTabsBar.classList.toggle('flex', !hideTabs);
       }
       if (tabRegister) {
         tabRegister.classList.toggle('hidden', !canSetup);
       }
       if (authSecPill) {
-        authSecPill.classList.toggle('hidden', activeAuthMode === 'invite');
-        authSecPill.classList.toggle('inline-flex', activeAuthMode !== 'invite');
+        const hidePill = activeAuthMode === 'invite' || activeAuthMode === 'reset';
+        authSecPill.classList.toggle('hidden', hidePill);
+        authSecPill.classList.toggle('inline-flex', !hidePill);
       }
       const projWrap = document.getElementById('reg-project-verify-wrap');
       if (projWrap) {
@@ -786,9 +876,49 @@
       syncAuthChrome();
     }
 
+    async function checkPendingPasswordReset() {
+      if (resetCodeChecked || !window.AuthManager) return;
+      const params = new URLSearchParams(window.location.search);
+      const mode = params.get('mode');
+      const oobCode = params.get('oobCode');
+      if (mode !== 'resetPassword' || !oobCode) return;
+      if (!window.AuthManager._getAuth || !window.AuthManager._getAuth()) return;
+      resetCodeChecked = true;
+      const res = await window.AuthManager.verifyPasswordResetCode(oobCode);
+      if (appShell) appShell.classList.add('hidden');
+      if (authModal) { authModal.classList.remove('hidden'); authModal.classList.add('flex'); }
+      if (!res.success) {
+        clearAuthQueryParams();
+        setAuthMode('forgot', true);
+        syncAuthChrome();
+        showFeedback('⚠️ ' + res.message, true);
+        return;
+      }
+      pendingResetOobCode = oobCode;
+      pendingResetEmail = res.email || '';
+      const badge = document.getElementById('reset-email-badge');
+      if (badge) badge.textContent = pendingResetEmail || 'tu cuenta';
+      setAuthMode('reset');
+      syncAuthChrome();
+    }
+
     function checkAuth() {
       const cur = window.AuthManager ? window.AuthManager.getCurrentUser() : null;
       syncAuthChrome();
+      const params = new URLSearchParams(window.location.search);
+      if (pendingResetOobCode) {
+        if (appShell) appShell.classList.add('hidden');
+        if (authModal) { authModal.classList.remove('hidden'); authModal.classList.add('flex'); }
+        setAuthMode('reset', true);
+        syncAuthChrome();
+        return;
+      }
+      if (params.get('mode') === 'resetPassword' && params.get('oobCode') && !resetCodeChecked) {
+        if (appShell) appShell.classList.add('hidden');
+        if (authModal) { authModal.classList.remove('hidden'); authModal.classList.add('flex'); }
+        checkPendingPasswordReset();
+        return;
+      }
       if (pendingInviteToken) {
         if (appShell) appShell.classList.add('hidden');
         if (authModal) { authModal.classList.remove('hidden'); authModal.classList.add('flex'); }
@@ -812,7 +942,7 @@
         }
         updateProfileUI(cur);
         applyRolePermissions();
-        if (new URLSearchParams(window.location.search).get('invite')) {
+        if (params.get('invite')) {
           checkPendingInvite();
         }
       }
@@ -1401,6 +1531,11 @@
       if (!window.AuthManager) return;
       const curr = document.getElementById('sec-curr-pass')?.value.trim();
       const next = document.getElementById('sec-next-pass')?.value.trim();
+      const confirmNext = document.getElementById('sec-confirm-next-pass')?.value.trim();
+      if (next !== confirmNext) {
+        alert('⚠️ Las nuevas contraseñas no coinciden. Verifica ambos campos.');
+        return;
+      }
       const res = await window.AuthManager.changeOwnPassword(curr, next);
       if (res.success) {
         e.target.reset();
