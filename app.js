@@ -7,6 +7,34 @@
 (function () {
   'use strict';
 
+  // --- Utilidades de Seguridad, Fechas Locales y Filtros ---
+  function escapeHtml(val) {
+    return String(val ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function getTodayISO() {
+    if (window.MotoData && typeof window.MotoData.getTodayLocalISO === 'function') {
+      return window.MotoData.getTodayLocalISO();
+    }
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+
+  function matchesAccountFilter(tx, acctFilterVal) {
+    if (!acctFilterVal || acctFilterVal === 'all') return true;
+    const target = String(acctFilterVal).trim().toLowerCase();
+    if (!target) return true;
+    if (String(tx.account || '').trim().toLowerCase() === target) return true;
+    if (String(tx.fromAccount || '').trim().toLowerCase() === target) return true;
+    if (String(tx.toAccount || '').trim().toLowerCase() === target) return true;
+    return false;
+  }
+
   // --- Meta-configuración de Vistas del Sistema ---
   const VIEWS_META = {
     dashboard: {
@@ -14,7 +42,7 @@
       subtitle: 'Resumen financiero, mantenimientos y vigencia documental',
       navKey: 'dashboard',
       btnText: 'Registrar Recaudo / Tarifa',
-      btnIcon: 'payments',
+      btnIcon: 'ti-cash',
       btnAction: 'tarifa'
     },
     flota: {
@@ -22,7 +50,7 @@
       subtitle: 'Control de motocarros, asignación de conductores con cédula, compras y ventas',
       navKey: 'flota',
       btnText: 'Registrar Motocarro',
-      btnIcon: 'add_circle',
+      btnIcon: 'ti-circle-plus',
       btnAction: 'form-motocarro'
     },
     tarifas: {
@@ -30,7 +58,7 @@
       subtitle: 'Reglas de cobro diario, liquidaciones y conciliación por cuenta bancaria',
       navKey: 'tarifas',
       btnText: 'Configurar Tarifa',
-      btnIcon: 'tune',
+      btnIcon: 'ti-adjustments-horizontal',
       btnAction: 'form-tarifa'
     },
     mantenimientos: {
@@ -38,7 +66,7 @@
       subtitle: 'Órdenes preventivas, correctivas, agenda de taller y stock de repuestos',
       navKey: 'mantenimientos',
       btnText: 'Registrar Mantenimiento',
-      btnIcon: 'build',
+      btnIcon: 'ti-tool',
       btnAction: 'form-mantenimiento'
     },
     documentacion: {
@@ -46,7 +74,7 @@
       subtitle: 'Vigencia de SOAT, Tecnomecánica CDA y licencias de conducción con cédulas',
       navKey: 'documentacion',
       btnText: 'Registrar SOAT / Tecno',
-      btnIcon: 'description',
+      btnIcon: 'ti-file-plus',
       btnAction: 'form-soat'
     },
     gastos: {
@@ -54,7 +82,7 @@
       subtitle: 'Libro diario, conciliación de cuentas y egresos operativos',
       navKey: 'gastos',
       btnText: 'Registrar Gasto',
-      btnIcon: 'account_balance_wallet',
+      btnIcon: 'ti-plus',
       btnAction: 'form-movimiento'
     },
     'form-motocarro': {
@@ -62,7 +90,7 @@
       subtitle: 'Alta de nueva unidad en la flota con color (Azul / Salmón), placa y conductor',
       navKey: 'flota',
       btnText: 'Ver Flota Completa',
-      btnIcon: 'electric_rickshaw',
+      btnIcon: 'ti-motorbike',
       btnAction: 'flota'
     },
     'form-tarifa': {
@@ -70,7 +98,7 @@
       subtitle: 'Esquema de liquidación diaria ordinaria y dominical (Turno intercalado)',
       navKey: 'tarifas',
       btnText: 'Ver Lista de Tarifas',
-      btnIcon: 'payments',
+      btnIcon: 'ti-cash',
       btnAction: 'tarifas'
     },
     'form-mantenimiento': {
@@ -78,7 +106,7 @@
       subtitle: 'Creación de orden de trabajo, repuestos utilizados y cargo a cuenta',
       navKey: 'mantenimientos',
       btnText: 'Ver Agenda de Taller',
-      btnIcon: 'build',
+      btnIcon: 'ti-tool',
       btnAction: 'mantenimientos'
     },
     'form-soat': {
@@ -86,7 +114,7 @@
       subtitle: 'Renovación de pólizas, certificados CDA y alertas de vencimiento',
       navKey: 'documentacion',
       btnText: 'Ver Documentación',
-      btnIcon: 'description',
+      btnIcon: 'ti-file-certificate',
       btnAction: 'documentacion'
     },
     'form-movimiento': {
@@ -94,7 +122,7 @@
       subtitle: 'Entrada o salida de dinero asociada a motocarro, repuesto o administración',
       navKey: 'gastos',
       btnText: 'Ver Libro de Gastos',
-      btnIcon: 'receipt_long',
+      btnIcon: 'ti-receipt-2',
       btnAction: 'gastos'
     }
   };
@@ -128,7 +156,10 @@
     const textEl = document.getElementById('global-btn-text');
 
     if (!btn) return;
-    if (iconEl) iconEl.textContent = meta.btnIcon;
+    if (iconEl) {
+      iconEl.className = `ti ${meta.btnIcon || 'ti-plus'} text-[18px]`;
+      iconEl.textContent = '';
+    }
     if (textEl) textEl.textContent = meta.btnText;
     btn.dataset.action = meta.btnAction;
   }
@@ -138,6 +169,10 @@
     globalBtn.addEventListener('click', () => {
       const action = globalBtn.dataset.action;
       if (action === 'tarifa') {
+        if (window.AuthManager && !window.AuthManager.can('create')) {
+          alert('No tienes permiso para registrar recaudos o movimientos.');
+          return;
+        }
         const quickTarifaModal = document.getElementById('fin-modal');
         if (quickTarifaModal) {
           if (typeof populateDynamicSelects === 'function') populateDynamicSelects();
@@ -147,8 +182,14 @@
           navigateTo('form-tarifa');
         }
       } else if (action && VIEWS_META[action]) {
+        if (window.history && window.history.pushState) {
+          window.history.pushState(null, '', '#' + action);
+        }
         navigateTo(action);
       } else {
+        if (window.history && window.history.pushState) {
+          window.history.pushState(null, '', '#form-motocarro');
+        }
         navigateTo('form-motocarro');
       }
     });
@@ -156,6 +197,21 @@
 
   // --- Router y Navegación SPA ---
   function navigateTo(viewId) {
+    if (window.AuthManager && window.AuthManager.getCurrentUser()) {
+      const routePerms = {
+        'form-motocarro': ['manage_fleet', 'create'],
+        'form-tarifa': ['edit'],
+        'form-mantenimiento': ['create'],
+        'form-soat': ['create'],
+        'form-movimiento': ['create']
+      };
+      const reqPerms = routePerms[viewId];
+      if (reqPerms && reqPerms.some(p => !window.AuthManager.can(p))) {
+        alert('Permiso denegado: tu rol no tiene acceso a este formulario.');
+        if (viewId !== 'dashboard') navigateTo('dashboard');
+        return;
+      }
+    }
     const targetMeta = VIEWS_META[viewId] || VIEWS_META.dashboard;
     const targetSection = document.getElementById(`view-${viewId}`);
 
@@ -217,17 +273,16 @@
     const navKey = VIEWS_META[viewId]?.navKey || viewId;
     document.querySelectorAll('#app-sidebar nav a').forEach(link => {
       const href = link.getAttribute('href');
-      const match = href === `#${viewId}` || (navKey && href === `#${navKey}`);
+      const isCta = href === '#form-motocarro';
+      const hasBadge = href === '#mantenimientos' || href === '#documentacion';
+      const match = href === `#${viewId}` || (!isCta && navKey && href === `#${navKey}`);
+      const baseClass = isCta ? 'sidebar-nav-cta' : (hasBadge ? 'sidebar-nav-link justify-between' : 'sidebar-nav-link');
       if (match) {
         link.setAttribute('aria-current', 'page');
-        link.className = 'flex items-center gap-gutter-sm px-gutter-sm py-2.5 rounded bg-light-secondary-container text-light-on-secondary-container font-semibold';
-        const icon = link.querySelector('.material-symbols-outlined');
-        if (icon) icon.style.fontVariationSettings = "'FILL' 1";
+        link.className = `${baseClass} is-active`;
       } else {
         link.removeAttribute('aria-current');
-        link.className = 'flex items-center gap-gutter-sm px-gutter-sm py-2.5 rounded text-light-on-surface-variant hover:bg-light-surface-container-low hover:text-light-on-surface transition-colors duration-state-change';
-        const icon = link.querySelector('.material-symbols-outlined');
-        if (icon) icon.style.fontVariationSettings = "'FILL' 0";
+        link.className = baseClass;
       }
     });
   }
@@ -301,7 +356,7 @@
       if (fbStatusMsg) {
         if (window.MotoData && window.MotoData.isFirebaseActive) {
           fbStatusMsg.className = 'p-3 rounded text-xs font-body border border-success bg-success-container text-on-success-container flex items-center gap-2';
-          fbStatusMsg.innerHTML = '<span class="material-symbols-outlined text-[18px]">cloud_done</span> <span><strong>Conectado:</strong> Base de datos sincronizada en tiempo real con Cloud Firestore.</span>';
+          fbStatusMsg.innerHTML = '<i class="ti ti-cloud-check text-[18px]"></i> <span><strong>Conectado:</strong> Base de datos sincronizada en tiempo real con Cloud Firestore.</span>';
           fbStatusMsg.classList.remove('hidden');
         } else if (window.MotoData && window.MotoData.lastFirebaseError) {
           const err = window.MotoData.lastFirebaseError;
@@ -309,7 +364,7 @@
           fbStatusMsg.className = 'p-3 rounded text-xs font-body border border-light-error bg-light-error-container text-light-on-error-container flex flex-col gap-1.5';
           fbStatusMsg.innerHTML = `
             <div class="flex items-center gap-1.5 font-bold">
-              <span class="material-symbols-outlined text-[18px]">error</span>
+              <i class="ti ti-alert-circle text-[18px]"></i>
               <span>Error de sincronización con Firestore</span>
             </div>
             <p class="text-xs"><strong>Causa reportada:</strong> ${err}</p>
@@ -321,7 +376,7 @@
           fbStatusMsg.classList.remove('hidden');
         } else {
           fbStatusMsg.className = 'p-3 rounded text-xs font-body border border-warning bg-warning-container text-on-warning-container flex items-center gap-2';
-          fbStatusMsg.innerHTML = '<span class="material-symbols-outlined text-[18px]">cloud_queue</span> <span><strong>Modo Local activo:</strong> Haz clic en "Conectar Firebase" para sincronizar tus datos en la nube.</span>';
+          fbStatusMsg.innerHTML = '<i class="ti ti-cloud text-[18px]"></i> <span><strong>Modo Local activo:</strong> Haz clic en "Conectar Firebase" para sincronizar tus datos en la nube.</span>';
           fbStatusMsg.classList.remove('hidden');
         }
       }
@@ -387,35 +442,43 @@
       const originalBtnText = submitBtn ? submitBtn.innerHTML : 'Conectar Firebase';
       if (submitBtn) {
         submitBtn.disabled = true;
-        submitBtn.innerHTML = '<span class="material-symbols-outlined text-[16px] animate-spin">sync</span> Conectando...';
+        submitBtn.innerHTML = '<i class="ti ti-refresh text-[16px] animate-spin"></i> Conectando...';
       }
 
       if (window.MotoData && window.MotoData.saveFirebaseConfig) {
-        const res = await window.MotoData.saveFirebaseConfig({
-          apiKey,
-          authDomain,
-          projectId,
-          storageBucket,
-          messagingSenderId,
-          appId
-        });
+        try {
+          const res = await window.MotoData.saveFirebaseConfig({
+            apiKey,
+            authDomain,
+            projectId,
+            storageBucket,
+            messagingSenderId,
+            appId
+          });
 
-        if (submitBtn) {
-          submitBtn.disabled = false;
-          submitBtn.innerHTML = originalBtnText;
-        }
-
-        if (res && res.success) {
-          toggleFbModal(false);
-          alert('✅ ¡Conectado exitosamente a Firebase Cloud Firestore!\n\nTu base de datos ahora está respaldada y sincronizada en tiempo real.');
-        } else {
-          if (fbStatusMsg) {
-            fbStatusMsg.className = 'p-3 rounded text-xs font-body border border-light-error bg-light-error-container text-light-on-error-container';
-            fbStatusMsg.innerHTML = `<strong>Error de conexión:</strong> ${res && res.error ? res.error : 'Verifica tus credenciales y que las reglas de Firestore permitan lectura y escritura.'}`;
-            fbStatusMsg.classList.remove('hidden');
+          if (res && res.success) {
+            toggleFbModal(false);
+            alert('✅ ¡Conectado exitosamente a Firebase Cloud Firestore!\n\nTu base de datos ahora está respaldada y sincronizada en tiempo real.');
+          } else {
+            const errText = res && res.error ? res.error : 'Verifica tus credenciales y que las reglas de Firestore permitan lectura y escritura.';
+            if (fbStatusMsg) {
+              fbStatusMsg.className = 'p-3 rounded text-xs font-body border border-light-error bg-light-error-container text-light-on-error-container';
+              fbStatusMsg.innerHTML = `<strong>Error de conexión:</strong> ${escapeHtml(errText)}`;
+              fbStatusMsg.classList.remove('hidden');
+            }
+            alert(`⚠️ No se pudo completar la conexión con Firebase:\n\n${errText}`);
           }
-          alert(`⚠️ No se pudo completar la conexión con Firebase:\n\n${res && res.error ? res.error : 'Revisa tus credenciales o las reglas de seguridad en Firebase Console.'}`);
+        } catch (err) {
+          alert(`⚠️ Error inesperado conectando con Firebase: ${err?.message || err}`);
+        } finally {
+          if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.innerHTML = originalBtnText;
+          }
         }
+      } else if (submitBtn) {
+        submitBtn.disabled = false;
+        submitBtn.innerHTML = originalBtnText;
       }
     });
   }
@@ -451,7 +514,7 @@
     });
 
     // Permisos específicos por módulo
-    document.querySelectorAll('#open-account-modal-btn').forEach(el => {
+    document.querySelectorAll('#open-account-modal-btn, .btn-create-first-account').forEach(el => {
       el.classList.toggle('hidden', !(canManageAccounts && canEdit));
     });
     document.querySelectorAll('#btn-goto-add-motocarro, [href="#form-motocarro"]').forEach(el => {
@@ -459,6 +522,14 @@
     });
     document.querySelectorAll('.btn-open-spare-modal, [onclick*="spare-part"]').forEach(el => {
       el.classList.toggle('hidden', !canManageInventory);
+    });
+    document.querySelectorAll('#global-new-tx-btn').forEach(el => {
+      const act = el.dataset.action;
+      let allowed = true;
+      if (act === 'form-motocarro') allowed = canManageFleet && am.can('create');
+      else if (act === 'form-tarifa') allowed = canEdit;
+      else if (act === 'tarifa' || act === 'form-mantenimiento' || act === 'form-soat' || act === 'form-movimiento') allowed = am.can('create');
+      el.classList.toggle('hidden', !allowed);
     });
 
     // Controles de eliminación bloqueados según permiso delete
@@ -587,7 +658,10 @@
     if (tabRegister) tabRegister.addEventListener('click', () => setAuthMode('register'));
     document.getElementById('btn-invite-cancel')?.addEventListener('click', () => {
       pendingInviteToken = null;
+      clearAuthQueryParams();
       setAuthMode('login');
+      syncAuthChrome();
+      checkAuth();
     });
     document.getElementById('btn-forgot-password')?.addEventListener('click', () => setAuthMode('forgot'));
     document.getElementById('btn-back-to-login')?.addEventListener('click', () => setAuthMode('login'));
@@ -599,7 +673,7 @@
       btn.addEventListener('click', () => {
         const isPass = inp.type === 'password';
         inp.type = isPass ? 'text' : 'password';
-        btn.innerHTML = `<span class="material-symbols-outlined text-[${iconSize}px]">${isPass ? 'visibility_off' : 'visibility'}</span>`;
+        btn.innerHTML = `<i class="ti ${isPass ? 'ti-eye-off' : 'ti-eye'} text-[${iconSize}px]"></i>`;
       });
     }
     bindPasswordToggle('toggle-login-pass', 'login-password', 18);
@@ -846,6 +920,11 @@
       inviteModeChecked = true;
       const res = await window.AuthManager.getInvitationByToken(token);
       if (!res.success) {
+        clearAuthQueryParams();
+        if (window.AuthManager.getCurrentUser()) {
+          alert('⚠️ ' + res.message);
+          return;
+        }
         if (authModal) { authModal.classList.remove('hidden'); authModal.classList.add('flex'); }
         if (appShell) appShell.classList.add('hidden');
         setAuthMode('login', true);
@@ -1051,16 +1130,29 @@
         const projectVerify = document.getElementById('reg-project-verify')?.value.trim() || '';
         if (!window.AuthManager) return;
 
-        const res = await window.AuthManager.registerInitialOwner({ name, email, password: pass, recoveryKey, projectVerify });
-        if (res.success) {
-          clearFeedback();
-          registerForm.reset();
-          if (typeof populateDynamicSelects === 'function') populateDynamicSelects();
-          checkAuth();
-          navigateTo('dashboard');
-          alert(`¡Bienvenido ${res.user.name}! Tu cuenta de Administrador Principal está protegida y el registro público ha quedado bloqueado.`);
-        } else {
-          showFeedback(res.message, true);
+        const submitBtn = registerForm.querySelector('button[type="submit"]');
+        const prevTxt = submitBtn ? submitBtn.textContent : '';
+        if (submitBtn) {
+          submitBtn.disabled = true;
+          submitBtn.textContent = 'Creando cuenta...';
+        }
+        try {
+          const res = await window.AuthManager.registerInitialOwner({ name, email, password: pass, recoveryKey, projectVerify });
+          if (res.success) {
+            clearFeedback();
+            registerForm.reset();
+            if (typeof populateDynamicSelects === 'function') populateDynamicSelects();
+            checkAuth();
+            navigateTo('dashboard');
+            alert(`¡Bienvenido ${res.user.name}! Tu cuenta de Administrador Principal está protegida y el registro público ha quedado bloqueado.`);
+          } else {
+            showFeedback(res.message, true);
+          }
+        } finally {
+          if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.textContent = prevTxt;
+          }
         }
       });
     }
@@ -1068,6 +1160,12 @@
     function doLogout() {
       if (confirm('¿Deseas cerrar tu sesión en MotoControl?')) {
         if (window.AuthManager) window.AuthManager.logout();
+        editingUserId = null;
+        pendingInviteToken = null;
+        const editBox = document.getElementById('sec-edit-perms-box');
+        if (editBox) { editBox.classList.add('hidden'); editBox.classList.remove('flex'); }
+        const shareBox = document.getElementById('sec-invite-share-box');
+        if (shareBox) shareBox.classList.add('hidden');
         const li = document.getElementById('login-identifier');
         const lp = document.getElementById('login-password');
         if (li) li.value = '';
@@ -1323,7 +1421,7 @@
                 ${u.firebaseAuthLinked ? 'Correo clave' : 'Clave'}
               </button>
               <button type="button" class="sec-del-user-btn p-1 rounded text-red-500 hover:bg-red-50" data-uid="${u.id}" data-name="${u.name}" title="Eliminar colaborador">
-                <span class="material-symbols-outlined text-[16px]">delete</span>
+                <i class="ti ti-trash text-[16px]"></i>
               </button>
             </div>`}
           </td>
@@ -1350,7 +1448,10 @@
         sel.addEventListener('change', async () => {
           const res = await window.AuthManager.adminUpdateUser(sel.dataset.uid, { roleKey: sel.value });
           if (res.success) renderUsersTable();
-          else alert(res.message);
+          else {
+            alert(res.message);
+            renderUsersTable();
+          }
         });
       });
       renderInvitationsTable();
@@ -1681,12 +1782,12 @@
       // 1. Si se eligió conductor y color, buscar la unidad exacta
       if (dVal && cVal) {
         matched = vehicles.find(v =>
-          v.driver.toLowerCase() === dVal.toLowerCase() &&
+          String(v.driver || '').toLowerCase() === dVal.toLowerCase() &&
           (v.color || '').toLowerCase() === cVal.toLowerCase()
         );
       } else if (dVal && !cVal) {
         // Conductor seleccionado sin color aún
-        const matches = vehicles.filter(v => v.driver.toLowerCase() === dVal.toLowerCase());
+        const matches = vehicles.filter(v => String(v.driver || '').toLowerCase() === dVal.toLowerCase());
         if (matches.length === 1) {
           matched = matches[0];
           if (colorSelect && matched.color) {
@@ -1694,6 +1795,7 @@
           }
         } else if (matches.length > 1) {
           // Conductor asignado a más de 1 motocarro (intercalado)
+          if (plateSelect) plateSelect.value = '';
           if (badge) {
             badge.classList.remove('hidden');
             if (badgeText) badgeText.textContent = `${matches.length} motocarros asignados. Escoge color.`;
@@ -1722,6 +1824,7 @@
           onMatched(matched);
         }
       } else if (!matched && dVal && cVal) {
+        if (plateSelect) plateSelect.value = '';
         if (badge) {
           badge.classList.remove('hidden');
           if (badgeText) badgeText.textContent = 'Sin motocarro para esta combinación';
@@ -1738,8 +1841,8 @@
         const vehicles = (MotoData.data && MotoData.data.vehicles) ? MotoData.data.vehicles : [];
         const found = vehicles.find(v => v.plate === val);
         if (found) {
-          if (driverSelect && found.driver && found.driver !== 'Sin conductor') {
-            driverSelect.value = found.driver;
+          if (driverSelect) {
+            driverSelect.value = (found.driver && found.driver !== 'Sin conductor') ? found.driver : '';
           }
           if (colorSelect && found.color) {
             colorSelect.value = found.color;
@@ -1749,6 +1852,10 @@
             if (badgeText) badgeText.textContent = `Placa ${found.plate} (${found.color || 'Azul'})`;
           }
           if (typeof onMatched === 'function') onMatched(found);
+        } else {
+          if (driverSelect) driverSelect.value = '';
+          if (colorSelect) colorSelect.value = '';
+          if (badge) badge.classList.add('hidden');
         }
       });
     }
@@ -1907,7 +2014,8 @@
         opt.textContent = d;
         filterDriver.appendChild(opt);
       });
-      filterDriver.value = cur;
+      const exists = Array.from(filterDriver.options).some(o => o.value === cur);
+      filterDriver.value = exists ? cur : 'all';
     }
 
     function renderDashboardAccounts() {
@@ -1921,7 +2029,7 @@
           <div class="p-gutter-sm rounded bg-light-surface-container-low border border-dashed border-light-outline-variant text-center py-6">
             <p class="font-body text-body-sm text-light-on-surface-variant">No hay cuentas bancarias registradas</p>
             <a href="#gastos" class="inline-flex items-center gap-1 text-xs text-light-primary font-bold hover:underline mt-1">
-              <span class="material-symbols-outlined text-[14px]">add_circle</span>
+              <i class="ti ti-circle-plus text-[14px]"></i>
               <span>Crear cuenta</span>
             </a>
           </div>
@@ -1953,7 +2061,7 @@
             <tr>
               <td colspan="4" class="px-gutter-md py-6 text-center text-light-on-surface-variant font-body">
                 <div class="flex flex-col items-center justify-center gap-1">
-                  <span class="material-symbols-outlined text-[28px] text-light-outline">build</span>
+                  <i class="ti ti-tool text-[28px] text-light-outline"></i>
                   <p class="text-sm font-semibold text-light-on-surface">Sin mantenimientos pendientes</p>
                   <p class="text-xs text-light-on-surface-variant">La flota está al día.</p>
                 </div>
@@ -1996,7 +2104,7 @@
             <tr>
               <td colspan="4" class="px-gutter-md py-6 text-center text-light-on-surface-variant font-body">
                 <div class="flex flex-col items-center justify-center gap-1">
-                  <span class="material-symbols-outlined text-[28px] text-light-outline">verified_user</span>
+                  <i class="ti ti-shield-check text-[28px] text-light-outline"></i>
                   <p class="text-sm font-semibold text-light-on-surface">Sin documentos registrados</p>
                   <p class="text-xs text-light-on-surface-variant">Registra el SOAT o Tecnomecánica de tus motocarros.</p>
                 </div>
@@ -2004,7 +2112,21 @@
             </tr>
           `;
         } else {
-          docs.slice(0, 5).forEach(d => {
+          const activeDocTab = document.querySelector('#view-dashboard .doc-tab[aria-selected="true"]');
+          const activeDocFilter = activeDocTab ? (activeDocTab.dataset.docFilter || 'all') : 'all';
+          const filteredDocs = activeDocFilter === 'all'
+            ? docs
+            : docs.filter(d => String(d.type || '').toLowerCase().includes(activeDocFilter.toLowerCase()));
+          if (filteredDocs.length === 0) {
+            docTableBody.innerHTML = `
+              <tr>
+                <td colspan="4" class="px-gutter-md py-6 text-center text-light-on-surface-variant font-body text-xs">
+                  No hay documentos registrados en esta categoría.
+                </td>
+              </tr>
+            `;
+          }
+          filteredDocs.slice(0, 5).forEach(d => {
             const tr = document.createElement('tr');
             tr.className = 'hover:bg-light-surface-container-low transition-colors duration-state-change';
             tr.dataset.docType = d.type;
@@ -2017,19 +2139,19 @@
 
             tr.innerHTML = `
               <td class="px-gutter-md py-3">
-                <p class="font-mono text-mono-md text-light-on-surface whitespace-nowrap font-bold">${d.plate}</p>
-                <p class="font-body text-body-sm text-light-on-surface-variant whitespace-nowrap">${d.driver || '-'}</p>
+                <p class="font-mono text-mono-md text-light-on-surface whitespace-nowrap font-bold">${escapeHtml(d.plate)}</p>
+                <p class="font-body text-body-sm text-light-on-surface-variant whitespace-nowrap">${escapeHtml(d.driver || '-')}</p>
               </td>
               <td class="px-gutter-md py-3">
-                <p class="font-body text-body-md text-light-on-surface whitespace-nowrap">${d.type}</p>
-                <p class="font-body text-body-sm text-light-outline whitespace-nowrap">${d.entity || '-'}</p>
+                <p class="font-body text-body-md text-light-on-surface whitespace-nowrap">${escapeHtml(d.type)}</p>
+                <p class="font-body text-body-sm text-light-outline whitespace-nowrap">${escapeHtml(d.entity || '-')}</p>
               </td>
               <td class="px-gutter-md py-3">
-                <span class="font-body text-body-md text-light-on-surface tabular-nums whitespace-nowrap">${d.expiry || '-'}</span>
+                <span class="font-body text-body-md text-light-on-surface tabular-nums whitespace-nowrap">${escapeHtml(d.expiry || '-')}</span>
               </td>
               <td class="px-gutter-md py-3">
                 <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold ${badgeClass}">
-                  ${computed.statusText}
+                  ${escapeHtml(computed.statusText)}
                 </span>
               </td>
             `;
@@ -2275,16 +2397,18 @@
       const matchedTxs = [];
 
       txs.forEach(t => {
-        const okAcct = acct === 'all' || (t.account && t.account.toLowerCase().includes(acct.toLowerCase()));
+        const okAcct = matchesAccountFilter(t, acct);
         const okDrv = drv === 'all' || (t.driver && t.driver.toLowerCase() === drv.toLowerCase());
         let okDate = true;
+        if ((dFrom || dTo) && !t.date) okDate = false;
         if (dFrom && t.date && t.date < dFrom) okDate = false;
         if (dTo && t.date && t.date > dTo) okDate = false;
 
         if (okAcct && okDrv && okDate) {
           matchedTxs.push(t);
           const isTransf = MotoData.isTransferTx ? MotoData.isTransferTx(t) : (t.type === 'transfer' || t.category === 'Transferencia');
-          if (!isTransf) {
+          const isOpening = t.category === 'Apertura de cuenta';
+          if (!isTransf && !isOpening) {
             matchCount++;
             if (t.type === 'income') incTotal += Number(t.amount || 0);
             else if (t.type === 'expense') expTotal += Number(t.amount || 0);
@@ -2314,7 +2438,7 @@
       const fleetRateEl = document.getElementById('kpi-fleet-rate');
       const fleetSubEl = document.getElementById('kpi-fleet-sub');
 
-      const operationalTxs = matchedTxs.filter(t => !(MotoData.isTransferTx ? MotoData.isTransferTx(t) : (t.type === 'transfer' || t.category === 'Transferencia')));
+      const operationalTxs = matchedTxs.filter(t => !(MotoData.isTransferTx ? MotoData.isTransferTx(t) : (t.type === 'transfer' || t.category === 'Transferencia')) && t.category !== 'Apertura de cuenta');
       const incCount = operationalTxs.filter(t => t.type === 'income').length;
       const expCount = operationalTxs.filter(t => t.type === 'expense').length;
       if (incEl) incEl.textContent = '$ ' + incTotal.toLocaleString('es-CO');
@@ -2405,7 +2529,6 @@
     // Dashboard Document Tabs (Todos / SOAT / Tecno)
     document.querySelectorAll('#view-dashboard .doc-tab').forEach(tab => {
       tab.addEventListener('click', () => {
-        const filter = tab.dataset.docFilter;
         document.querySelectorAll('#view-dashboard .doc-tab').forEach(t => {
           const active = t === tab;
           t.setAttribute('aria-selected', active ? 'true' : 'false');
@@ -2413,12 +2536,7 @@
             ? 'doc-tab px-2.5 py-1 rounded font-label text-label-sm bg-light-surface-container-lowest text-light-on-surface font-bold shadow-xs'
             : 'doc-tab px-2.5 py-1 rounded font-label text-label-sm text-light-on-surface-variant hover:text-light-on-surface';
         });
-
-        document.querySelectorAll('#doc-table-body tr').forEach(r => {
-          const rowType = (r.dataset.docType || r.textContent || '').toLowerCase();
-          const match = filter === 'all' || rowType.includes(filter.toLowerCase());
-          r.classList.toggle('hidden', !match);
-        });
+        renderDashboardMaintAndDocs();
       });
     });
 
@@ -2598,11 +2716,11 @@
             <td class="px-gutter-md py-3.5 text-right whitespace-nowrap">
               ${!isSold ? `
               <button type="button" class="reassign-btn inline-flex items-center gap-1 px-2.5 py-1 rounded text-light-primary hover:bg-light-primary/10 font-label text-label-sm font-semibold" data-plate="${v.plate}" data-driver="${v.driver === 'Sin conductor' ? '' : v.driver}" data-cedula="${v.cedula || ''}" data-color="${vColor}">
-                <span class="material-symbols-outlined text-[16px]">edit</span>
+                <i class="ti ti-pencil text-[16px]"></i>
                 <span>Editar</span>
               </button>
               <button type="button" class="delete-vehicle-btn inline-flex items-center gap-1 px-2.5 py-1 rounded text-red-600 hover:bg-red-50 font-label text-label-sm font-semibold ml-1" data-plate="${v.plate}">
-                <span class="material-symbols-outlined text-[16px]">delete</span>
+                <i class="ti ti-trash text-[16px]"></i>
                 <span>Eliminar</span>
               </button>
               ` : `
@@ -2619,11 +2737,11 @@
           <tr>
             <td colspan="6" class="px-gutter-md py-12 text-center text-light-on-surface-variant font-body">
               <div class="flex flex-col items-center justify-center gap-2">
-                <span class="material-symbols-outlined text-[48px] text-light-outline">electric_rickshaw</span>
+                <i class="ti ti-motorbike text-[48px] text-light-outline"></i>
                 <p class="font-headline text-headline-sm text-light-on-surface">No hay motocarros registrados en la flota</p>
                 <p class="text-sm text-light-on-surface-variant max-w-sm">Registra tu primer motocarro indicando su placa, color (Azul o Salmón) y conductor asignado.</p>
                 <a href="#form-motocarro" class="inline-flex items-center gap-1.5 px-4 py-2 rounded bg-light-primary text-light-on-primary font-label text-label-md font-bold hover:bg-light-primary-container shadow-xs mt-2">
-                  <span class="material-symbols-outlined text-[18px]">add_circle</span>
+                  <i class="ti ti-circle-plus text-[18px]"></i>
                   <span>Registrar Primer Motocarro</span>
                 </a>
               </div>
@@ -2632,12 +2750,14 @@
         `;
       }
 
+      const activeVehs = data.vehicles.filter(v => v.status !== 'sold');
+      const soldVehsCount = data.vehicles.filter(v => v.status === 'sold').length;
       if (countLabel) {
-        countLabel.textContent = `Mostrando ${visibleCount} de ${data.vehicles.length} motocarros`;
+        const denom = currentFilter === 'sold' ? soldVehsCount : activeVehs.length;
+        countLabel.textContent = `Mostrando ${visibleCount} de ${denom} motocarros`;
       }
 
       // Actualizar KPIs de la vista Flota
-      const activeVehs = data.vehicles.filter(v => v.status !== 'sold');
       let inRoute = 0;
       let inWorkshop = 0;
       let restingCnt = 0;
@@ -2649,7 +2769,7 @@
         else if (ws.code === 'resting') restingCnt++;
         else available++;
       });
-      const driversAssigned = new Set(activeVehs.filter(v => v.driver && v.driver !== 'Sin conductor').map(v => v.driver)).size;
+      const driversAssigned = new Set(activeVehs.filter(v => v.driver && v.driver !== 'Sin conductor').map(v => v.driver.trim().toLowerCase())).size;
 
       const kpiTotalEl = document.getElementById('fleet-kpi-total');
       const kpiInRouteEl = document.getElementById('fleet-kpi-in-route');
@@ -2677,6 +2797,10 @@
 
       tableBody.querySelectorAll('.reassign-btn').forEach(btn => {
         btn.addEventListener('click', () => {
+          if (window.AuthManager && !window.AuthManager.can('edit')) {
+            alert('No tienes permiso para editar motocarros.');
+            return;
+          }
           toggleAssignModal(true, btn.dataset.plate, btn.dataset.driver, btn.dataset.cedula);
         });
       });
@@ -2689,7 +2813,6 @@
             const res = window.MotoData.deleteVehicle(plate);
             if (res && res.success) {
               renderFleetTable();
-              if (typeof renderDashboard === 'function') renderDashboard();
               alert(`Motocarro ${plate} eliminado de la flota.`);
             } else {
               alert('No se pudo eliminar: ' + (res?.message || 'Error desconocido'));
@@ -2697,6 +2820,8 @@
           }
         });
       });
+
+      applyRolePermissions();
     }
 
     document.querySelectorAll('.status-tab, .filter-tab').forEach(tab => {
@@ -2829,6 +2954,10 @@
         const modelVal = document.getElementById('modal-model')?.value.trim() || 'Bajaj RE 4S';
         const chasisVal = document.getElementById('modal-chasis')?.value.trim().toUpperCase() || '-';
         const kmVal = Number(document.getElementById('modal-km')?.value || 0);
+        if (!Number.isFinite(kmVal) || kmVal < 0) {
+          alert('El kilometraje debe ser un número mayor o igual a 0.');
+          return;
+        }
 
         const ownerNameVal = document.getElementById('modal-owner-name')?.value.trim() || '';
         const ownerCedulaVal = document.getElementById('modal-owner-cedula')?.value.trim() || '';
@@ -2840,11 +2969,16 @@
         const phoneFinal = isSinCond ? '-' : ((document.getElementById('modal-phone')?.value || '').trim() || '-');
         const venceLicFinal = isSinCond ? '' : (document.getElementById('modal-license-vence')?.value || 'Vigente');
 
-        const dailyRateVal = Number(document.getElementById('modal-daily-rate')?.value || 50000);
+        const dailyRateRaw = document.getElementById('modal-daily-rate')?.value;
+        const dailyRateVal = dailyRateRaw !== undefined && dailyRateRaw !== '' ? Number(dailyRateRaw) : 50000;
+        if (!Number.isFinite(dailyRateVal) || dailyRateVal <= 0) {
+          alert('La tarifa diaria debe ser un número mayor a 0.');
+          return;
+        }
         let statusVal = document.getElementById('modal-status')?.value || (driverFinal === 'Sin conductor' ? 'idle' : 'route');
         if (driverFinal === 'Sin conductor' && statusVal === 'route') statusVal = 'idle';
 
-        window.MotoData.updateVehicle(p, {
+        const res = window.MotoData.updateVehicle(p, {
           color: colorVal,
           model: modelVal,
           chassis: chasisVal,
@@ -2859,10 +2993,13 @@
           status: statusVal,
           statusText: statusVal === 'route' ? 'En ruta' : (statusVal === 'workshop' ? 'En taller' : (statusVal === 'resting' ? 'Descansando' : 'Sin conductor'))
         });
+        if (!res || !res.success) {
+          alert('⚠️ ' + (res?.message || 'No se pudo actualizar el motocarro.'));
+          return;
+        }
 
         toggleAssignModal(false);
         renderFleetTable();
-        if (typeof renderDashboard === 'function') renderDashboard();
         if (typeof populateDynamicSelects === 'function') populateDynamicSelects();
         alert(`¡Motocarro ${p} actualizado correctamente con todos sus datos!`);
       });
@@ -2894,18 +3031,26 @@
         const color = (document.querySelector('input[name="buyColor"]:checked')?.value) || (document.getElementById('buy-color')?.value) || 'Azul';
         const model = document.getElementById('buy-model')?.value.trim() || 'Bajaj RE 4S';
         const price = Number(document.getElementById('buy-price')?.value || 0);
+        if (!Number.isFinite(price) || price < 0) {
+          alert('Por favor ingresa un precio de compra válido (mayor o igual a 0).');
+          return;
+        }
         const account = document.getElementById('buy-account')?.value || '';
         const supplier = document.getElementById('buy-supplier')?.value.trim() || 'Distribuidor';
         const driver = document.getElementById('buy-driver')?.value.trim() || 'Sin conductor';
         const cedula = document.getElementById('buy-cedula')?.value.trim() || '-';
         const phone = document.getElementById('buy-phone')?.value.trim() || '-';
 
-        MotoData.buyVehicle({
+        const res = MotoData.buyVehicle({
           plate, color, model, price, account, supplier, driver, cedula, phone,
           dailyRate: 45000,
           license: 'A2',
           venceLicencia: ''
         });
+        if (!res || !res.success) {
+          alert('⚠️ ' + (res?.message || 'No se pudo registrar la compra del motocarro.'));
+          return;
+        }
 
         toggleBuyModal(false);
         buyForm.reset();
@@ -2944,18 +3089,23 @@
         const price = Number(document.getElementById('sell-price')?.value || 0);
         const buyer = document.getElementById('sell-buyer')?.value.trim() || 'Particular';
         const account = document.getElementById('sell-account')?.value || '';
+        const date = document.getElementById('sell-date')?.value || getTodayISO();
         const notes = document.getElementById('sell-notes')?.value.trim() || 'Venta de motocarro';
 
         if (!plate) {
           alert('Por favor selecciona la placa del motocarro a vender.');
           return;
         }
-        if (price <= 0) {
-          alert('Por favor ingresa un valor de venta válido.');
+        if (!Number.isFinite(price) || price <= 0) {
+          alert('Por favor ingresa un valor de venta válido mayor a 0.');
           return;
         }
 
-        MotoData.sellVehicle({ plate, price, buyer, account, notes });
+        const res = MotoData.sellVehicle({ plate, price, buyer, account, date, notes });
+        if (!res || !res.success) {
+          alert('⚠️ ' + (res?.message || 'No se pudo registrar la venta del motocarro.'));
+          return;
+        }
         toggleSellModal(false);
         sellForm.reset();
         renderFleetTable();
@@ -2989,7 +3139,7 @@
       data.transactions.forEach(t => {
         const isTransf = MotoData.isTransferTx ? MotoData.isTransferTx(t) : (t.type === 'transfer' || t.category === 'Transferencia');
         const matchType = activeType === 'all' || (!isTransf && t.type === activeType);
-        const matchAcct = acct === 'all' || (t.account || '').toLowerCase().includes(acct.toLowerCase());
+        const matchAcct = matchesAccountFilter(t, acct);
 
         if (matchType && matchAcct) {
           matchCount++;
@@ -3001,11 +3151,11 @@
 
           tr.innerHTML = `
             <td class="px-gutter-md py-3.5">
-              <span class="font-body text-body-md text-light-on-surface whitespace-nowrap">${t.concept}</span>
-              ${t.createdBy ? `<span class="block font-body text-[11px] text-light-outline">Turno: ${t.createdBy}</span>` : ''}
+              <span class="font-body text-body-md text-light-on-surface whitespace-nowrap">${escapeHtml(t.concept)}</span>
+              ${t.createdBy ? `<span class="block font-body text-[11px] text-light-outline">Turno: ${escapeHtml(t.createdBy)}</span>` : ''}
             </td>
-            <td class="px-gutter-md py-3.5"><span class="font-mono text-mono-md text-light-on-surface font-bold whitespace-nowrap">${t.plate || 'General'}</span></td>
-            <td class="px-gutter-md py-3.5"><span class="font-body text-body-md text-light-on-surface whitespace-nowrap">${t.account}</span></td>
+            <td class="px-gutter-md py-3.5"><span class="font-mono text-mono-md text-light-on-surface font-bold whitespace-nowrap">${escapeHtml(t.plate || 'General')}</span></td>
+            <td class="px-gutter-md py-3.5"><span class="font-body text-body-md text-light-on-surface whitespace-nowrap">${escapeHtml(t.account)}</span></td>
             <td class="px-gutter-md py-3.5 text-right font-mono text-mono-md font-semibold ${amountClass} tabular-nums whitespace-nowrap">
               ${prefix}$ ${(t.amount || 0).toLocaleString('es-CO')}
             </td>
@@ -3019,7 +3169,7 @@
           <tr>
             <td colspan="4" class="px-gutter-md py-8 text-center text-light-on-surface-variant font-body">
               <div class="flex flex-col items-center justify-center gap-1">
-                <span class="material-symbols-outlined text-[32px] text-light-outline">payments</span>
+                <i class="ti ti-cash text-[32px] text-light-outline"></i>
                 <p class="text-sm font-semibold text-light-on-surface">No hay recaudos registrados</p>
                 <p class="text-xs text-light-on-surface-variant">Usa el botón "Registrar Recaudo / Tarifa" para registrar ingresos de tu flota.</p>
               </div>
@@ -3093,7 +3243,7 @@
           <tr>
             <td colspan="3" class="px-gutter-md py-8 text-center text-light-on-surface-variant font-body">
               <div class="flex flex-col items-center justify-center gap-1">
-                <span class="material-symbols-outlined text-[32px] text-light-outline">electric_rickshaw</span>
+                <i class="ti ti-motorbike text-[32px] text-light-outline"></i>
                 <p class="text-sm font-semibold text-light-on-surface">Sin motocarros registrados</p>
                 <p class="text-xs text-light-on-surface-variant">Registra unidades para configurar su tarifa diaria.</p>
               </div>
@@ -3247,7 +3397,7 @@
         const vehicles = MotoData.getVehicles ? MotoData.getVehicles() : [];
         const v = vehicles.find(veh => veh.plate === plate) || {};
 
-        MotoData.addTransaction({
+        const txRes = MotoData.addTransaction({
           type: txType,
           account: acct,
           plate: plate || 'General flota',
@@ -3255,8 +3405,12 @@
           category: txType === 'income' ? 'Tarifa diaria' : 'Operativo',
           concept: concept,
           amount: amount,
-          date: MotoData.getTodayLocalISO ? MotoData.getTodayLocalISO() : new Date().toISOString().split('T')[0]
+          date: getTodayISO()
         });
+        if (!txRes || !txRes.success) {
+          alert('⚠️ ' + (txRes?.message || 'No se pudo registrar el movimiento.'));
+          return;
+        }
 
         toggleFinModal(false);
         finForm.reset();
@@ -3279,7 +3433,7 @@
 
       txs.forEach(t => {
         const isTransf = MotoData.isTransferTx ? MotoData.isTransferTx(t) : (t.type === 'transfer' || t.category === 'Transferencia');
-        if (isTransf) return;
+        if (isTransf || t.category === 'Apertura de cuenta') return;
         if (t.type === 'income') {
           income += Number(t.amount || 0);
           incomeCount++;
@@ -3288,7 +3442,7 @@
           expenseCount++;
         }
       });
-      const balance = income - expense;
+      const balance = accounts.reduce((sum, acc) => sum + Number(acc.balance || 0), 0);
       let paidTodayCnt = 0;
       let pendingTodayCnt = 0;
       vehicles.forEach(v => {
@@ -3328,7 +3482,7 @@
             <div class="col-span-full p-gutter-md rounded bg-light-surface-container-low border border-dashed border-light-outline-variant text-center py-6">
               <p class="font-body text-body-sm text-light-on-surface-variant">No hay cuentas bancarias configuradas</p>
               <a href="#gastos" class="inline-flex items-center gap-1 text-xs text-light-primary font-bold hover:underline mt-1">
-                <span class="material-symbols-outlined text-[14px]">add_circle</span>
+                <i class="ti ti-circle-plus text-[14px]"></i>
                 <span>Crear cuenta bancaria o digital</span>
               </a>
             </div>
@@ -3337,14 +3491,16 @@
           accounts.forEach(acc => {
             const art = document.createElement('article');
             art.className = 'h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col justify-between gap-gutter-md shadow-xs';
-            const iconName = acc.type === 'Digital' ? 'smartphone' : (acc.type === 'Efectivo' ? 'point_of_sale' : 'account_balance');
+            const iconName = acc.type === 'Digital' ? 'ti-device-mobile' : (acc.type === 'Efectivo' ? 'ti-cash-register' : 'ti-building-bank');
             art.innerHTML = `
               <header class="flex items-start justify-between gap-gutter-sm">
                 <div>
-                  <h2 class="font-headline text-headline-sm text-light-on-surface">${acc.name}</h2>
-                  <p class="font-body text-body-sm text-light-on-surface-variant">${acc.description || `${acc.type} · ${acc.number || ''}`}</p>
+                  <h2 class="font-headline text-headline-sm text-light-on-surface font-bold">${escapeHtml(acc.name)}</h2>
+                  <p class="font-body text-body-sm text-light-on-surface-variant">${escapeHtml(acc.description || `${acc.type} · ${acc.number || ''}`)}</p>
                 </div>
-                <span aria-hidden="true" class="material-symbols-outlined text-[20px] text-light-primary">${iconName}</span>
+                <span class="w-10 h-10 rounded-full bg-light-secondary-container/70 text-light-primary flex items-center justify-center shrink-0">
+                  <i aria-hidden="true" class="ti ${iconName} text-[20px]"></i>
+                </span>
               </header>
               <div class="flex items-baseline justify-between gap-gutter-sm">
                 <p class="font-headline text-headline-md text-light-on-surface tabular-nums font-bold">$ ${(acc.balance || 0).toLocaleString('es-CO')}</p>
@@ -3467,11 +3623,11 @@
             <td class="px-gutter-md py-3 text-right whitespace-nowrap">
               <div class="inline-flex items-center gap-1 justify-end">
                 <button type="button" class="complete-order-btn inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-label font-semibold ${isDone ? 'text-light-on-surface-variant hover:bg-light-surface-container' : 'text-success hover:bg-success-container/50'}" data-id="${o.id}" title="${isDone ? 'Reabrir orden' : 'Marcar terminada'}">
-                  <span class="material-symbols-outlined text-[16px]">${isDone ? 'replay' : 'check_circle'}</span>
+                  <i class="ti ${isDone ? 'ti-refresh' : 'ti-circle-check'} text-[16px]"></i>
                   <span>${isDone ? 'Reabrir' : 'Terminar'}</span>
                 </button>
                 <button type="button" class="delete-order-btn inline-flex items-center p-1 rounded text-red-500 hover:text-red-700 hover:bg-red-50 transition" data-id="${o.id}" title="Eliminar orden">
-                  <span class="material-symbols-outlined text-[16px]">delete</span>
+                  <i class="ti ti-trash text-[16px]"></i>
                 </button>
               </div>
             </td>
@@ -3484,12 +3640,19 @@
         ordersTableBody.innerHTML = `
           <tr>
             <td colspan="7" class="px-gutter-md py-12 text-center text-light-on-surface-variant font-body">
-              <div class="flex flex-col items-center justify-center gap-2">
-                <span class="material-symbols-outlined text-[44px] text-light-outline">build</span>
-                <p class="font-headline text-headline-sm text-light-on-surface">No hay órdenes de mantenimiento en taller</p>
+              <div class="flex flex-col items-center justify-center gap-2.5">
+                <svg width="64" height="64" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                  <circle cx="32" cy="32" r="28" fill="#EBF7F2"/>
+                  <path d="M22 42L42 22" stroke="#0E9469" stroke-width="3.2" stroke-linecap="round"/>
+                  <path d="M40 18C42.5 15.5 46.5 16 48 18.5C49.5 21 48.5 24.5 46 26L43 23L45 21" stroke="#063B2C" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+                  <path d="M20 20L44 44" stroke="#64748B" stroke-width="3" stroke-linecap="round"/>
+                  <rect x="40" y="40" width="8" height="8" rx="2" transform="rotate(-45 40 40)" fill="#F5B82E" stroke="#063B2C" stroke-width="2"/>
+                  <circle cx="20" cy="44" r="4" fill="#16B882" stroke="#063B2C" stroke-width="2"/>
+                </svg>
+                <p class="font-headline text-headline-sm text-light-on-surface font-bold">No hay órdenes de mantenimiento en taller</p>
                 <p class="text-sm text-light-on-surface-variant max-w-sm">Programa órdenes preventivas (cambio de aceite, frenos) o correctivos de taller para tu flota.</p>
-                <button type="button" class="inline-flex items-center gap-1.5 px-4 py-2 rounded bg-light-primary text-light-on-primary font-label text-label-md font-bold hover:bg-light-primary-container shadow-xs mt-2" onclick="document.getElementById('maint-modal')?.classList.remove('hidden'); document.getElementById('maint-modal')?.classList.add('flex');">
-                  <span class="material-symbols-outlined text-[18px]">add_circle</span>
+                <button type="button" class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-light-primary text-light-on-primary font-label text-label-md font-semibold hover:bg-light-primary-container shadow-xs mt-2" onclick="document.getElementById('maint-modal')?.classList.remove('hidden'); document.getElementById('maint-modal')?.classList.add('flex');">
+                  <i class="ti ti-circle-plus text-[18px]"></i>
                   <span>Registrar Primer Mantenimiento</span>
                 </button>
               </div>
@@ -3502,6 +3665,8 @@
             const res = window.MotoData.completeMaintenanceOrder(btn.dataset.id);
             if (res && res.success) {
               renderOrdersTable();
+            } else {
+              alert('⚠️ ' + (res?.message || 'No se pudo actualizar la orden.'));
             }
           });
         });
@@ -3511,11 +3676,14 @@
               const res = window.MotoData.deleteMaintenanceOrder(btn.dataset.id);
               if (res && res.success) {
                 renderOrdersTable();
+              } else {
+                alert('⚠️ ' + (res?.message || 'No se pudo eliminar la orden.'));
               }
             }
           });
         });
       }
+      applyRolePermissions();
     }
 
     if (ordersSearch) {
@@ -3557,11 +3725,11 @@
           <tr>
             <td colspan="7" class="px-gutter-md py-12 text-center text-light-on-surface-variant font-body">
               <div class="flex flex-col items-center justify-center gap-2">
-                <span class="material-symbols-outlined text-[44px] text-light-outline">inventory_2</span>
+                <i class="ti ti-packages text-[44px] text-light-outline"></i>
                 <p class="font-headline text-headline-sm text-light-on-surface">Inventario de repuestos vacío</p>
                 <p class="text-sm text-light-on-surface-variant max-w-sm">Ingresa aceites, bandas, filtros o repuestos para controlar las existencias de tu flota.</p>
                 <button type="button" class="btn-open-spare-modal inline-flex items-center gap-1.5 px-4 py-2 rounded bg-light-primary text-light-on-primary font-label text-label-md font-bold hover:bg-light-primary-container shadow-xs mt-2">
-                  <span class="material-symbols-outlined text-[18px]">add_box</span>
+                  <i class="ti ti-package-import text-[18px]"></i>
                   <span>Ingresar Primer Repuesto</span>
                 </button>
               </div>
@@ -3581,9 +3749,9 @@
         const tr = document.createElement('tr');
         tr.className = 'hover:bg-light-surface-container-low transition-colors duration-state-change';
         tr.innerHTML = `
-          <td class="px-gutter-md py-3"><span class="font-mono text-mono-md text-light-outline">${p.code || '-'}</span></td>
-          <td class="px-gutter-md py-3 font-body font-semibold text-light-on-surface">${p.name}</td>
-          <td class="px-gutter-md py-3"><span class="font-label text-label-sm px-2 py-0.5 rounded bg-light-surface-container">${p.category || 'General'}</span></td>
+          <td class="px-gutter-md py-3"><span class="font-mono text-mono-md text-light-outline">${escapeHtml(p.code || '-')}</span></td>
+          <td class="px-gutter-md py-3 font-body font-semibold text-light-on-surface">${escapeHtml(p.name)}</td>
+          <td class="px-gutter-md py-3"><span class="font-label text-label-sm px-2 py-0.5 rounded bg-light-surface-container">${escapeHtml(p.category || 'General')}</span></td>
           <td class="px-gutter-md py-3 font-mono text-mono-md ${isLow ? 'text-light-error font-bold' : 'text-light-on-surface'} tabular-nums">${qty} und.</td>
           <td class="px-gutter-md py-3 font-mono text-mono-md text-light-outline tabular-nums">${minQty} und.</td>
           <td class="px-gutter-md py-3 font-mono text-mono-md text-light-on-surface tabular-nums">$ ${unitPrice.toLocaleString('es-CO')}</td>
@@ -3591,8 +3759,8 @@
             <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold ${isLow ? 'bg-light-error-container text-light-on-error-container' : 'bg-success-container text-on-success-container'}">
               ${isLow ? 'Bajo stock' : 'Disponible'}
             </span>
-            <button type="button" class="btn-del-part text-red-500 hover:text-red-700 ml-2 inline-flex items-center p-1 rounded hover:bg-red-50 transition" data-code="${p.code}" data-name="${p.name}" title="Eliminar repuesto">
-              <span class="material-symbols-outlined text-[16px]">delete</span>
+            <button type="button" class="btn-del-part text-red-500 hover:text-red-700 ml-2 inline-flex items-center p-1 rounded hover:bg-red-50 transition" data-code="${escapeHtml(p.code || '')}" data-name="${escapeHtml(p.name || '')}" title="Eliminar repuesto">
+              <i class="ti ti-trash text-[16px]"></i>
             </button>
           </td>
         `;
@@ -3615,6 +3783,7 @@
           }
         });
       });
+      applyRolePermissions();
     }
 
     // Tabla e ingreso de Uso / Descuento Directo de Repuestos
@@ -3627,9 +3796,17 @@
       if (usages.length === 0) {
         usageBody.innerHTML = `
           <tr>
-            <td colspan="6" class="px-gutter-md py-8 text-center text-light-on-surface-variant font-body">
-              <p class="font-body text-body-md text-light-on-surface font-medium">Aún no se han registrado consumos de repuestos</p>
-              <p class="font-body text-body-sm text-light-outline mt-0.5">Selecciona un motocarro y un repuesto del inventario para descontarlo del stock.</p>
+            <td colspan="6" class="px-gutter-md py-10 text-center text-light-on-surface-variant font-body">
+              <div class="flex flex-col items-center justify-center gap-2">
+                <svg width="56" height="56" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                  <circle cx="32" cy="32" r="26" fill="#F1F5F3"/>
+                  <circle cx="32" cy="32" r="11" stroke="#64748B" stroke-width="3" stroke-dasharray="4 3"/>
+                  <circle cx="32" cy="32" r="4.5" fill="#0E9469"/>
+                  <path d="M21 43L43 21" stroke="#063B2C" stroke-width="2.5" stroke-linecap="round"/>
+                </svg>
+                <p class="font-headline text-body-md text-light-on-surface font-semibold">Aún no se han registrado consumos de repuestos</p>
+                <p class="font-body text-body-sm text-light-outline">Selecciona un motocarro y un repuesto del inventario para descontarlo del stock.</p>
+              </div>
             </td>
           </tr>
         `;
@@ -3657,7 +3834,12 @@
         e.preventDefault();
         const plate = document.getElementById('usage-plate')?.value || '';
         const partKey = document.getElementById('usage-part')?.value || '';
-        const qty = Math.max(1, Number(document.getElementById('usage-qty')?.value || 1));
+        const qtyRaw = Number(document.getElementById('usage-qty')?.value);
+        const qty = Number.isFinite(qtyRaw) ? Math.floor(qtyRaw) : 0;
+        if (qty <= 0) {
+          alert('Por favor ingresa una cantidad válida mayor a 0.');
+          return;
+        }
 
         if (!plate) {
           alert('Por favor selecciona la placa del motocarro.');
@@ -3687,7 +3869,7 @@
           service: partObj.category || 'Consumo taller',
           qty: qty,
           unitPrice: Number(partObj.unitPrice ?? partObj.price ?? 0),
-          date: new Date().toISOString().split('T')[0]
+          date: getTodayISO()
         });
 
         if (res && res.success) {
@@ -3698,6 +3880,8 @@
           renderUsageTable();
           renderStockTable();
           alert(`Uso de ${qty} und. de "${partObj.name || partKey}" descontado para el motocarro ${plate}.`);
+        } else {
+          alert('⚠️ ' + (res?.message || 'No se pudo registrar el uso del repuesto.'));
         }
       });
     }
@@ -3752,9 +3936,21 @@
 
         const category = (document.getElementById('sp-category') || document.getElementById('part-category'))?.value || 'Lubricantes';
         const supplier = document.getElementById('sp-supplier')?.value.trim() || '';
-        const qty = Number((document.getElementById('sp-qty') || document.getElementById('part-stock'))?.value || 1);
-        const minStock = Number((document.getElementById('sp-min-stock') || document.getElementById('part-min'))?.value || 1);
+        const qty = Number((document.getElementById('sp-qty') || document.getElementById('part-stock'))?.value || 0);
+        const minStock = Number((document.getElementById('sp-min-stock') || document.getElementById('part-min'))?.value || 0);
         const unitPrice = Number((document.getElementById('sp-price') || document.getElementById('part-price'))?.value || 0);
+        if (!Number.isFinite(qty) || qty <= 0) {
+          alert('Por favor ingresa una cantidad válida mayor a 0.');
+          return;
+        }
+        if (!Number.isFinite(minStock) || minStock < 0) {
+          alert('El stock mínimo no puede ser negativo.');
+          return;
+        }
+        if (!Number.isFinite(unitPrice) || unitPrice < 0) {
+          alert('El precio unitario no puede ser negativo.');
+          return;
+        }
 
         const isCompra = document.getElementById('sp-tipo-compra')?.checked;
         const account = isCompra ? (document.getElementById('sp-account')?.value || '') : '';
@@ -3764,7 +3960,7 @@
           return;
         }
 
-        window.MotoData.addSparePart({
+        const res = window.MotoData.addSparePart({
           code,
           name,
           category,
@@ -3775,10 +3971,15 @@
           account,
           isInitial: !isCompra
         });
+        if (!res || !res.success) {
+          alert('⚠️ ' + (res?.message || 'No se pudo registrar el repuesto.'));
+          return;
+        }
 
         togglePartModal(false);
         partForm.reset();
-        document.getElementById('sp-tipo-inicial').checked = true;
+        const spIni = document.getElementById('sp-tipo-inicial');
+        if (spIni) spIni.checked = true;
         updateSpAccountState();
         renderStockTable();
         alert(isCompra 
@@ -3815,6 +4016,10 @@
       maintTypeForm.addEventListener('submit', (e) => {
         e.preventDefault();
         const name = document.getElementById('mt-name')?.value.trim();
+        if (!name) {
+          alert('Por favor ingresa el nombre del tipo de mantenimiento.');
+          return;
+        }
         const classification = document.getElementById('mt-classification')?.value || 'Preventivo';
         const controlType = document.getElementById('mt-control-type')?.value || 'dias';
         const frequencyDays = Number(document.getElementById('mt-freq-days')?.value || 30);
@@ -3822,7 +4027,11 @@
         const estLabor = Number(document.getElementById('mt-labor')?.value || 0);
         const desc = document.getElementById('mt-desc')?.value.trim();
 
-        MotoData.addMaintenanceType({ name, classification, controlType, frequencyDays, frequencyKm, estLabor, desc });
+        const res = MotoData.addMaintenanceType({ name, classification, controlType, frequencyDays, frequencyKm, estLabor, desc });
+        if (!res || !res.success) {
+          alert('⚠️ ' + (res?.message || 'No se pudo crear el tipo de mantenimiento.'));
+          return;
+        }
         toggleMaintTypeModal(false);
         maintTypeForm.reset();
         alert(`¡Nuevo tipo de mantenimiento "${name}" configurado exitosamente (${controlType === 'dias' ? frequencyDays + ' días' : frequencyKm + ' km'})!`);
@@ -3926,17 +4135,24 @@
     document.getElementById('btn-save-all-intervals')?.addEventListener('click', () => {
       if (!intervalsList) return;
       const items = intervalsList.querySelectorAll('[data-type-id]');
+      let failedMsg = '';
       items.forEach(item => {
+        if (failedMsg) return;
         const id = item.dataset.typeId;
         const ctrl = item.querySelector('.type-ctrl-select')?.value || 'dias';
         const days = Number(item.querySelector('.type-days-input')?.value || 30);
         const km = Number(item.querySelector('.type-km-input')?.value || 3000);
-        MotoData.updateMaintenanceType(id, {
+        const res = MotoData.updateMaintenanceType(id, {
           controlType: ctrl,
           frequencyDays: days,
           frequencyKm: km
         });
+        if (!res || !res.success) failedMsg = res?.message || 'No tienes permiso para editar frecuencias.';
       });
+      if (failedMsg) {
+        alert('⚠️ ' + failedMsg);
+        return;
+      }
       toggleIntervalsModal(false);
       alert('✅ ¡Frecuencias de mantenimiento actualizadas con éxito!');
       window.dispatchEvent(new CustomEvent('motocontrol-data-updated'));
@@ -3968,18 +4184,22 @@
         const plate = document.getElementById('maint-modal-plate')?.value;
         const type = document.getElementById('maint-modal-type')?.value || 'Preventivo';
         const desc = (document.getElementById('maint-modal-desc') || maintForm.querySelector('input[type="text"]'))?.value.trim() || `Mantenimiento ${type.toLowerCase()}`;
-        const date = document.getElementById('maint-modal-date')?.value || new Date().toISOString().split('T')[0];
+        const date = document.getElementById('maint-modal-date')?.value || getTodayISO();
         const cost = Number((document.getElementById('maint-modal-cost') || maintForm.querySelector('input[type="number"]'))?.value || 0);
 
         if (!plate) {
           alert('Por favor selecciona la placa del motocarro.');
           return;
         }
+        if (!Number.isFinite(cost) || cost < 0) {
+          alert('El costo estimado debe ser un número mayor o igual a 0.');
+          return;
+        }
 
         const vehicles = MotoData.getVehicles ? MotoData.getVehicles() : [];
         const v = vehicles.find(veh => veh.plate === plate) || {};
 
-        MotoData.addMaintenanceOrder({
+        const res = MotoData.addMaintenanceOrder({
           plate: plate,
           driver: v.driver || 'Conductor',
           cost: cost,
@@ -3988,6 +4208,10 @@
           date: date,
           status: 'scheduled'
         });
+        if (!res || !res.success) {
+          alert('⚠️ ' + (res?.message || 'No se pudo programar la orden de mantenimiento.'));
+          return;
+        }
 
         toggleMaintModal(false);
         maintForm.reset();
@@ -4107,7 +4331,7 @@
               <div class="inline-flex items-center gap-2 justify-end">
                 <button class="renew-doc-btn font-label text-label-md text-light-primary hover:underline whitespace-nowrap" data-doc="${doc.type}" data-plate="${doc.plate}" type="button">${docState === 'expired' ? 'Renovar' : 'Actualizar'}</button>
                 <button class="delete-doc-btn inline-flex items-center p-1 rounded text-red-500 hover:text-red-700 hover:bg-red-50 transition" data-id="${doc.id}" data-doc="${doc.type}" data-plate="${doc.plate}" type="button" title="Eliminar documento">
-                  <span class="material-symbols-outlined text-[16px]">delete</span>
+                  <i class="ti ti-trash text-[16px]"></i>
                 </button>
               </div>
             </td>
@@ -4120,12 +4344,21 @@
         tableBody.innerHTML = `
           <tr>
             <td colspan="6" class="px-gutter-md py-12 text-center text-light-on-surface-variant font-body">
-              <div class="flex flex-col items-center justify-center gap-2">
-                <span class="material-symbols-outlined text-[44px] text-light-outline">description</span>
-                <p class="font-headline text-headline-sm text-light-on-surface">No hay pólizas ni certificados registrados</p>
+              <div class="flex flex-col items-center justify-center gap-2.5">
+                <svg width="68" height="68" viewBox="0 0 68 68" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                  <circle cx="34" cy="34" r="30" fill="#EBF7F2"/>
+                  <rect x="17" y="16" width="22" height="28" rx="4" fill="#DBEAFE" stroke="#3B82F6" stroke-width="2"/>
+                  <rect x="24" y="12" width="24" height="32" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="2"/>
+                  <rect x="21" y="20" width="24" height="30" rx="4" fill="#FFFFFF" stroke="#063B2C" stroke-width="2"/>
+                  <line x1="26" y1="28" x2="40" y2="28" stroke="#94A3B8" stroke-width="2" stroke-linecap="round"/>
+                  <line x1="26" y1="34" x2="36" y2="34" stroke="#94A3B8" stroke-width="2" stroke-linecap="round"/>
+                  <circle cx="45" cy="46" r="9" fill="#0E9469" stroke="#FFFFFF" stroke-width="2"/>
+                  <path d="M41.5 46L44 48.5L49 43.5" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+                <p class="font-headline text-headline-sm text-light-on-surface font-bold">No hay pólizas ni certificados registrados</p>
                 <p class="text-sm text-light-on-surface-variant max-w-sm">Registra la vigencia del SOAT y Tecnomecánica CDA de tus motocarros para recibir alertas automáticas.</p>
-                <a href="#form-soat" class="inline-flex items-center gap-1.5 px-4 py-2 rounded bg-light-primary text-light-on-primary font-label text-label-md font-bold hover:bg-light-primary-container shadow-xs mt-2">
-                  <span class="material-symbols-outlined text-[18px]">note_add</span>
+                <a href="#form-soat" class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-light-primary text-light-on-primary font-label text-label-md font-semibold hover:bg-light-primary-container shadow-xs mt-2">
+                  <i class="ti ti-file-plus text-[18px]"></i>
                   <span>Registrar Primer Documento</span>
                 </a>
               </div>
@@ -4147,9 +4380,11 @@
           if (confirm(`¿Seguro que deseas eliminar el documento ${btn.dataset.doc} del motocarro ${btn.dataset.plate}?`)) {
             const res = window.MotoData.deleteDocument(btn.dataset.id);
             if (res && res.success) renderDocsTable();
+            else alert('⚠️ ' + (res?.message || 'No se pudo eliminar el documento.'));
           }
         });
       });
+      applyRolePermissions();
     }
 
     if (searchInput) searchInput.addEventListener('input', renderDocsTable);
@@ -4218,12 +4453,18 @@
           return;
         }
 
+        if (!Number.isFinite(cost) || cost < 0) {
+          alert('El costo debe ser un número mayor o igual a 0.');
+          return;
+        }
+
         const vehicles = MotoData.getVehicles ? MotoData.getVehicles() : [];
         const v = vehicles.find(veh => veh.plate === plate) || {};
         const entityName = type === 'SOAT' ? 'Aseguradora SOAT' : (type.includes('Tecno') ? 'CDA Autorizado' : 'Tránsito / Gobernación');
 
+        let docRes = null;
         if (MotoData.quickUpdateDocumentByPlate) {
-          MotoData.quickUpdateDocumentByPlate(plate, {
+          docRes = MotoData.quickUpdateDocumentByPlate(plate, {
             type: type,
             expiry: expiry,
             number: number,
@@ -4231,7 +4472,7 @@
             cost: cost
           });
         } else {
-          MotoData.addDocument({
+          docRes = MotoData.addDocument({
             plate: plate,
             driver: v.driver || 'Conductor asignado',
             cedula: v.cedula || '-',
@@ -4242,9 +4483,13 @@
             cost: cost
           });
         }
+        if (docRes && docRes.success === false) {
+          alert('⚠️ ' + (docRes.message || 'No se pudo actualizar el documento.'));
+          return;
+        }
 
         if (cost > 0 && account) {
-          MotoData.addTransaction({
+          const txRes = MotoData.addTransaction({
             type: 'expense',
             account: account,
             plate: plate,
@@ -4252,10 +4497,14 @@
             category: 'SOAT / Tecnomecánica',
             concept: `Renovación ${type} ${plate} (${number})`,
             amount: cost,
-            date: new Date().toISOString().split('T')[0]
+            date: getTodayISO()
           });
+          if (txRes && txRes.success === false) {
+            alert('⚠️ Documento guardado, pero no se pudo registrar el egreso: ' + txRes.message);
+          }
         }
 
+        docModalForm.reset();
         toggleDocModal(false);
         renderDocsTable();
         alert(`Renovación de ${type} para ${plate} guardada con éxito.`);
@@ -4321,10 +4570,10 @@
           return;
         }
         btnTestEmail.disabled = true;
-        btnTestEmail.innerHTML = '<span class="material-symbols-outlined text-[16px]">sync</span> Enviando...';
+        btnTestEmail.innerHTML = '<i class="ti ti-refresh text-[16px]"></i> Enviando...';
         setTimeout(() => {
           btnTestEmail.disabled = false;
-          btnTestEmail.innerHTML = '<span class="material-symbols-outlined text-[16px]">send</span> <span>Enviar Correo de Prueba</span>';
+          btnTestEmail.innerHTML = '<i class="ti ti-send text-[16px]"></i> <span>Enviar Correo de Prueba</span>';
           alert(`📧 ¡Correo de prueba enviado con éxito a:\n${emails}!\n\nEl correo incluye:\n- Vigencia de SOAT y Tecnomecánica\n- Impuesto Departamental (Gobernación) y Rodamiento (Alcaldía)\n- Recordatorio de cambios de aceite por cumplir el ciclo de días.`);
         }, 1000);
       });
@@ -4368,13 +4617,13 @@
 
       txs.forEach(t => {
         const isTransf = MotoData.isTransferTx ? MotoData.isTransferTx(t) : (t.type === 'transfer' || t.category === 'Transferencia');
-        const rowAccount = (t.account || '').toLowerCase() + ' ' + (t.fromAccount || '').toLowerCase() + ' ' + (t.toAccount || '').toLowerCase();
         const rowCat = (isTransf ? 'Transferencia' : (t.category || (t.type === 'income' ? 'Ingreso' : 'Gasto'))).toLowerCase();
         const rowDate = t.date || '';
 
-        const okAccount = a === 'all' || rowAccount.includes(a);
+        const okAccount = matchesAccountFilter(t, a);
         const okCat = c === 'all' || rowCat.includes(c);
         let okDate = true;
+        if ((dFrom || dTo) && !rowDate) okDate = false;
         if (dFrom && rowDate && rowDate < dFrom) okDate = false;
         if (dTo && rowDate && rowDate > dTo) okDate = false;
 
@@ -4395,21 +4644,21 @@
 
           tr.innerHTML = `
             <td class="px-gutter-md py-3">
-              <span class="font-body text-body-sm text-light-outline tabular-nums whitespace-nowrap">${t.date || '-'}</span>
+              <span class="font-body text-body-sm text-light-outline tabular-nums whitespace-nowrap">${escapeHtml(t.date || '-')}</span>
             </td>
             <td class="px-gutter-md py-3">
-              <p class="font-body text-body-md text-light-on-surface whitespace-nowrap">${t.concept || '-'}</p>
-              ${t.createdBy ? `<p class="font-body text-[11px] text-light-outline whitespace-nowrap">Turno: ${t.createdBy}</p>` : ''}
+              <p class="font-body text-body-md text-light-on-surface whitespace-nowrap">${escapeHtml(t.concept || '-')}</p>
+              ${t.createdBy ? `<p class="font-body text-[11px] text-light-outline whitespace-nowrap">Turno: ${escapeHtml(t.createdBy)}</p>` : ''}
             </td>
             <td class="px-gutter-md py-3">
-              <span class="font-label text-label-sm px-2 py-0.5 rounded ${badgeClass}">${badgeText}</span>
+              <span class="font-label text-label-sm px-2 py-0.5 rounded ${badgeClass}">${escapeHtml(badgeText)}</span>
             </td>
             <td class="px-gutter-md py-3">
-              <p class="font-mono text-mono-md text-light-on-surface whitespace-nowrap">${t.plate || 'General'}</p>
-              ${t.driver && t.driver !== '-' ? `<p class="font-body text-body-xs text-light-outline whitespace-nowrap">${t.driver}</p>` : ''}
+              <p class="font-mono text-mono-md text-light-on-surface whitespace-nowrap">${escapeHtml(t.plate || 'General')}</p>
+              ${t.driver && t.driver !== '-' ? `<p class="font-body text-body-xs text-light-outline whitespace-nowrap">${escapeHtml(t.driver)}</p>` : ''}
             </td>
             <td class="px-gutter-md py-3">
-              <span class="font-body text-body-sm text-light-on-surface whitespace-nowrap">${t.account || '-'}</span>
+              <span class="font-body text-body-sm text-light-on-surface whitespace-nowrap">${escapeHtml(t.account || '-')}</span>
             </td>
             <td class="px-gutter-md py-3 text-right">
               <span class="font-mono text-mono-md font-semibold ${amtColor} tabular-nums whitespace-nowrap">
@@ -4417,8 +4666,8 @@
               </span>
             </td>
             <td class="px-gutter-md py-3 text-right whitespace-nowrap">
-              <button type="button" class="delete-tx-btn inline-flex items-center p-1 rounded text-red-500 hover:text-red-700 hover:bg-red-50 transition" data-id="${t.id}" title="Eliminar movimiento">
-                <span class="material-symbols-outlined text-[16px]">delete</span>
+              <button type="button" class="delete-tx-btn inline-flex items-center p-1 rounded text-red-500 hover:text-red-700 hover:bg-red-50 transition" data-id="${escapeHtml(t.id)}" title="Eliminar movimiento">
+                <i class="ti ti-trash text-[16px]"></i>
               </button>
             </td>
           `;
@@ -4430,12 +4679,19 @@
         ledgerBody.innerHTML = `
           <tr>
             <td colspan="7" class="px-gutter-md py-12 text-center text-light-on-surface-variant font-body">
-              <div class="flex flex-col items-center justify-center gap-2">
-                <span class="material-symbols-outlined text-[44px] text-light-outline">account_balance_wallet</span>
-                <p class="font-headline text-headline-sm text-light-on-surface">No hay movimientos en el libro contable</p>
+              <div class="flex flex-col items-center justify-center gap-2.5">
+                <svg width="68" height="68" viewBox="0 0 68 68" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                  <circle cx="34" cy="34" r="30" fill="#EBF7F2"/>
+                  <path d="M16 26C16 23.8 17.8 22 20 22H28L31 26H46C48.2 26 50 27.8 50 30V46C50 48.2 48.2 50 46 50H20C17.8 50 16 48.2 16 46V26Z" fill="#16B882" stroke="#063B2C" stroke-width="2"/>
+                  <rect x="20" y="30" width="26" height="16" rx="3" fill="#D1FAE5" stroke="#063B2C" stroke-width="1.8"/>
+                  <circle cx="46" cy="20" r="6" fill="#F5B82E" stroke="#063B2C" stroke-width="1.8"/>
+                  <circle cx="49" cy="44" r="5" fill="#F5B82E" stroke="#063B2C" stroke-width="1.8"/>
+                  <circle cx="43" cy="48" r="5" fill="#FCD34D" stroke="#063B2C" stroke-width="1.8"/>
+                </svg>
+                <p class="font-headline text-headline-sm text-light-on-surface font-bold">No hay movimientos en el libro contable</p>
                 <p class="text-sm text-light-on-surface-variant max-w-sm">Registra ingresos por tarifas diarias o gastos de taller, repuestos y pólizas para llevar el control financiero.</p>
-                <a href="#form-movimiento" class="inline-flex items-center gap-1.5 px-4 py-2 rounded bg-light-primary text-light-on-primary font-label text-label-md font-bold hover:bg-light-primary-container shadow-xs mt-2">
-                  <span class="material-symbols-outlined text-[18px]">add_circle</span>
+                <a href="#form-movimiento" class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-light-primary text-light-on-primary font-label text-label-md font-semibold hover:bg-light-primary-container shadow-xs mt-2">
+                  <i class="ti ti-circle-plus text-[18px]"></i>
                   <span>Registrar Primer Movimiento</span>
                 </a>
               </div>
@@ -4450,6 +4706,8 @@
               if (res && res.success) {
                 renderLedgerTable();
                 if (typeof renderAccountsCards === 'function') renderAccountsCards();
+              } else {
+                alert('⚠️ ' + (res?.message || 'No se pudo eliminar el movimiento.'));
               }
             }
           });
@@ -4457,6 +4715,7 @@
       }
 
       if (countEl) countEl.textContent = `Mostrando ${visible} movimiento${visible === 1 ? '' : 's'}`;
+      applyRolePermissions();
     }
 
     if (acctFilter) acctFilter.addEventListener('change', renderLedgerTable);
@@ -4487,39 +4746,48 @@
         grid.innerHTML = `
           <div class="md:col-span-3 p-gutter-lg rounded-md border border-dashed border-light-outline-variant bg-light-surface-container-lowest text-center py-10">
             <div class="flex flex-col items-center justify-center gap-2 max-w-md mx-auto">
-              <span class="material-symbols-outlined text-[40px] text-light-outline">account_balance</span>
+              <i class="ti ti-building-bank text-[40px] text-light-outline"></i>
               <p class="font-headline text-headline-sm text-light-on-surface">No tienes cuentas de dinero configuradas</p>
               <p class="text-sm text-light-on-surface-variant">Crea tus cuentas de Bancolombia, Nequi, Daviplata o Caja Efectivo para registrar y conciliar tus fondos.</p>
-              <button type="button" class="inline-flex items-center gap-1.5 px-4 py-2 rounded bg-light-primary text-light-on-primary font-label text-label-md font-bold hover:bg-light-primary-container shadow-xs mt-2" onclick="document.getElementById('new-account-modal')?.classList.remove('hidden'); document.getElementById('new-account-modal')?.classList.add('flex'); document.getElementById('acct-name')?.focus();">
-                <span class="material-symbols-outlined text-[18px]">account_balance</span>
+              <button type="button" class="btn-create-first-account inline-flex items-center gap-1.5 px-4 py-2 rounded bg-light-primary text-light-on-primary font-label text-label-md font-bold hover:bg-light-primary-container shadow-xs mt-2" onclick="document.getElementById('new-account-modal')?.classList.remove('hidden'); document.getElementById('new-account-modal')?.classList.add('flex'); document.getElementById('acct-name')?.focus();">
+                <i class="ti ti-building-bank text-[18px]"></i>
                 <span>Crear Primera Cuenta</span>
               </button>
             </div>
           </div>
         `;
+        applyRolePermissions();
         return;
       }
 
       accountsList.forEach(acc => {
         let inc = 0;
         let exp = 0;
+        const accLower = String(acc.name || '').trim().toLowerCase();
         txs.forEach(t => {
-          if ((t.account || '').toLowerCase() === acc.name.toLowerCase()) {
-            if (t.type === 'income') inc += Number(t.amount || 0);
-            else if (t.type === 'expense') exp += Number(t.amount || 0);
+          const amt = Number(t.amount || 0);
+          const isTransf = MotoData.isTransferTx ? MotoData.isTransferTx(t) : (t.type === 'transfer' || t.category === 'Transferencia');
+          if (isTransf) {
+            if (String(t.toAccount || '').trim().toLowerCase() === accLower) inc += amt;
+            if (String(t.fromAccount || '').trim().toLowerCase() === accLower) exp += amt;
+          } else if (String(t.account || '').trim().toLowerCase() === accLower) {
+            if (t.type === 'income') inc += amt;
+            else if (t.type === 'expense') exp += amt;
           }
         });
 
-        const iconName = acc.type === 'Digital' ? 'smartphone' : (acc.type === 'Efectivo' ? 'point_of_sale' : 'account_balance');
+        const iconName = acc.type === 'Digital' ? 'ti-device-mobile' : (acc.type === 'Efectivo' ? 'ti-cash-register' : 'ti-building-bank');
         const card = document.createElement('article');
         card.className = 'h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col justify-between gap-gutter-md shadow-xs';
         card.innerHTML = `
           <header class="flex items-start justify-between gap-gutter-sm">
             <div>
-              <h3 class="font-headline text-headline-sm text-light-on-surface font-bold">${acc.name}</h3>
-              <p class="font-body text-body-sm text-light-on-surface-variant">${acc.description || `${acc.type} · ${acc.number || ''}`}</p>
+              <h3 class="font-headline text-headline-sm text-light-on-surface font-bold">${escapeHtml(acc.name)}</h3>
+              <p class="font-body text-body-sm text-light-on-surface-variant">${escapeHtml(acc.description || `${acc.type} · ${acc.number || ''}`)}</p>
             </div>
-            <span class="material-symbols-outlined text-[22px] text-light-primary p-2 rounded-full bg-light-secondary-container/40">${iconName}</span>
+            <span class="w-10 h-10 rounded-full bg-light-secondary-container/70 text-light-primary flex items-center justify-center shrink-0">
+              <i class="ti ${iconName} text-[20px]"></i>
+            </span>
           </header>
           <div>
             <p class="font-headline text-headline-md text-light-on-surface tabular-nums font-bold">$ ${(acc.balance || 0).toLocaleString('es-CO')}</p>
@@ -4529,8 +4797,8 @@
             <span class="font-body text-body-sm text-light-error tabular-nums font-medium">-$ ${exp.toLocaleString('es-CO')}</span>
           </footer>
           <div class="pt-2 flex justify-end">
-            <button type="button" class="btn-delete-account inline-flex items-center gap-1 px-3 py-1 rounded text-xs font-bold bg-red-50 text-red-600 border border-red-200 hover:bg-red-100 transition" data-account-name="${acc.name}">
-              <span class="material-symbols-outlined text-[15px]">delete</span> Eliminar cuenta
+            <button type="button" class="btn-delete-account inline-flex items-center gap-1 px-3 py-1 rounded text-xs font-bold bg-red-50 text-red-600 border border-red-200 hover:bg-red-100 transition" data-account-name="${escapeHtml(acc.name)}">
+              <i class="ti ti-trash text-[15px]"></i> Eliminar cuenta
             </button>
           </div>
         `;
@@ -4553,6 +4821,7 @@
           }
         });
       });
+      applyRolePermissions();
     }
 
     // Modal para Crear Nueva Cuenta Bancaria / Billetera / Caja
@@ -4586,6 +4855,10 @@
 
         if (!name) {
           alert('Por favor ingresa el nombre de la cuenta.');
+          return;
+        }
+        if (!Number.isFinite(balance) || balance < 0) {
+          alert('El saldo inicial debe ser un número mayor o igual a 0.');
           return;
         }
 
@@ -4727,8 +5000,9 @@
         const nombreConductorVal = isSinConductor ? 'Sin conductor' : (nombreConductor?.value || '').trim();
 
         const tarifaInput = document.getElementById('tarifa-asignada');
-        const tarifa = Number(tarifaInput?.value || 50000);
-        if (isNaN(tarifa) || tarifa <= 0) {
+        const tarifaRaw = (tarifaInput?.value || '').trim();
+        const tarifa = tarifaRaw === '' ? NaN : Number(tarifaRaw);
+        if (!Number.isFinite(tarifa) || tarifa <= 0) {
           alert('⚠️ Por favor ingresa un valor válido para la tarifa diaria (mayor a 0).');
           if (tarifaInput) {
             tarifaInput.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -4766,7 +5040,7 @@
         const kmVal = Number(document.getElementById('kilometraje')?.value || 0);
 
         try {
-          window.MotoData.addVehicle({
+          const addRes = window.MotoData.addVehicle({
             plate: placa,
             color: color,
             model: `${modelo} (${anio})`,
@@ -4786,6 +5060,10 @@
             tecnoExpiry: 'Vigente',
             km: kmVal
           });
+          if (!addRes || !addRes.success) {
+            alert('⚠️ ' + (addRes?.message || 'No se pudo registrar el motocarro.'));
+            return;
+          }
 
           // In-page feedback banner si está disponible
           const feedbackSuccess = document.getElementById('feedback-success');
@@ -4797,6 +5075,7 @@
             feedbackSuccess.classList.remove('hidden');
           }
 
+          formMoto.reset();
           alert(`¡Motocarro ${placa} color ${color} con tarifa de $${tarifa.toLocaleString('es-CO')}/día y conductor ${nombreConductorVal} guardado exitosamente!`);
           
           navigateTo('flota');
@@ -4910,10 +5189,21 @@
 
         const nom = document.getElementById('nombre-tarifa')?.value.trim() || 'Tarifa Personalizada';
         const val = Number(valorDiario?.value || 0);
-        if (isNaN(val) || val <= 0) {
+        const valDom = Number(document.getElementById('valor-dominical')?.value || 0);
+        if (!Number.isFinite(val) || val <= 0) {
           alert('⚠️ Por favor ingresa un valor diario válido mayor a 0 para la tarifa.');
           valorDiario?.focus();
           valorDiario?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          return;
+        }
+        if (!Number.isFinite(valDom) || valDom < 0) {
+          alert('⚠️ El valor dominical debe ser mayor o igual a 0.');
+          return;
+        }
+
+        const checkedVehs = document.querySelectorAll('#tarifa-form-vehicles-grid input[type="checkbox"]:checked');
+        if (checkedVehs.length === 0) {
+          alert('⚠️ Selecciona al menos un motocarro para aplicar la tarifa.');
           return;
         }
 
@@ -4921,17 +5211,23 @@
         setTimeout(() => { isSubmittingTarifa = false; }, 1000);
 
         // Actualizar tarifa asignada en los motocarros seleccionados
-        const checkedVehs = document.querySelectorAll('#tarifa-form-vehicles-grid input[type="checkbox"]:checked');
         let updatedCount = 0;
+        let failedMsg = '';
         checkedVehs.forEach(cb => {
+          if (failedMsg) return;
           const pl = cb.value;
           if (pl && MotoData.updateVehicle) {
-            MotoData.updateVehicle(pl, { dailyRate: val });
-            updatedCount++;
+            const uRes = MotoData.updateVehicle(pl, { dailyRate: val, sundayRate: valDom, rateName: nom });
+            if (uRes && uRes.success) updatedCount++;
+            else failedMsg = uRes?.message || 'No tienes permiso para modificar tarifas.';
           }
         });
+        if (failedMsg) {
+          alert('⚠️ ' + failedMsg);
+          return;
+        }
 
-        alert(`¡Tarifa "${nom}" ($${val.toLocaleString('es-CO')}/día en esquema intercalado) guardada exitosamente!${updatedCount > 0 ? ` Se actualizó la tarifa de ${updatedCount} motocarro(s).` : ''}`);
+        alert(`¡Tarifa "${nom}" ($${val.toLocaleString('es-CO')}/día en esquema intercalado) guardada exitosamente! Se actualizó la tarifa de ${updatedCount} motocarro(s).`);
         navigateTo('tarifas');
       };
 
@@ -4997,7 +5293,7 @@
           <td class="px-gutter-sm py-2 font-mono text-mono-md text-right tabular-nums">$ ${sub.toLocaleString('es-CO')}</td>
           <td class="px-gutter-sm py-2 text-right">
             <button type="button" class="remove-order-part-btn text-red-500 hover:text-red-700 p-1 rounded hover:bg-red-50" data-idx="${idx}" title="Quitar repuesto">
-              <span class="material-symbols-outlined text-[16px]">close</span>
+              <i class="ti ti-x text-[16px]"></i>
             </button>
           </td>
         `;
@@ -5020,10 +5316,15 @@
 
     document.getElementById('btn-add-order-part')?.addEventListener('click', () => {
       const partKey = document.getElementById('repuesto-select')?.value || '';
-      const qty = Math.max(1, Number(document.getElementById('repuesto-cantidad')?.value || 1));
+      const qtyRaw = Number(document.getElementById('repuesto-cantidad')?.value);
+      const qty = Number.isFinite(qtyRaw) ? Math.floor(qtyRaw) : 0;
       const plate = mantPlacaSelect?.value || '';
       if (!partKey) {
         alert('Selecciona un repuesto del inventario antes de agregarlo.');
+        return;
+      }
+      if (qty <= 0) {
+        alert('Ingresa una cantidad válida mayor a 0.');
         return;
       }
       const parts = MotoData.getSpareParts ? MotoData.getSpareParts() : [];
@@ -5092,13 +5393,14 @@
 
       if (mantManoObra && (!mantManoObra.value || mantManoObra.value == '0') && labor > 0) {
         mantManoObra.value = labor;
+        renderOrderParts();
       }
 
-      const execDateStr = mantFechaInput?.value || new Date().toISOString().split('T')[0];
+      const execDateStr = mantFechaInput?.value || getTodayISO();
       const execDate = new Date(execDateStr + 'T12:00:00');
       execDate.setDate(execDate.getDate() + days);
 
-      const nextIso = execDate.toISOString().split('T')[0];
+      const nextIso = `${execDate.getFullYear()}-${String(execDate.getMonth() + 1).padStart(2, '0')}-${String(execDate.getDate()).padStart(2, '0')}`;
       mantNextDateInput.value = nextIso;
 
       if (mantNextInfo) {
@@ -5112,7 +5414,7 @@
 
     if (mantFechaInput) {
       if (!mantFechaInput.value) {
-        mantFechaInput.value = new Date().toISOString().split('T')[0];
+        mantFechaInput.value = getTodayISO();
       }
       mantFechaInput.addEventListener('change', calcNextMaintenanceDate);
     }
@@ -5167,7 +5469,7 @@
         }
 
         const fechaInput = mantFechaInput;
-        const fecha = (fechaInput?.value || '').trim() || new Date().toISOString().split('T')[0];
+        const fecha = (fechaInput?.value || '').trim() || getTodayISO();
         if (fechaInput && !fechaInput.value) fechaInput.value = fecha;
 
         const opt = mantServiceSelect?.options[mantServiceSelect.selectedIndex];
@@ -5175,6 +5477,10 @@
         const tipo = (document.getElementById('mant-clasificacion') || document.getElementById('tipo-mantenimiento'))?.value || (opt?.dataset.class || 'Preventivo');
         const costoInput = (document.getElementById('mano-obra') || document.getElementById('costo-estimado'));
         const laborCost = Number(costoInput?.value || 0);
+        if (!Number.isFinite(laborCost) || laborCost < 0) {
+          alert('⚠️ El costo de mano de obra debe ser un número mayor o igual a 0.');
+          return;
+        }
         const partsTotal = orderParts.reduce((s, p) => s + (p.qty * p.unitPrice), 0);
         const totalCost = laborCost + partsTotal;
         const descInput = document.getElementById('proximo-preventivo') || document.getElementById('descripcion-trabajo');
@@ -5192,6 +5498,26 @@
         const v = vehicles.find(veh => veh.plate === placa) || {};
 
         try {
+          const orderRes = MotoData.addMaintenanceOrder({
+            plate: placa,
+            driver: v.driver || 'Conductor asignado',
+            type: tipo,
+            serviceName: serviceName,
+            partsUsed: partsSummary,
+            desc: desc,
+            cost: totalCost,
+            laborCost: laborCost,
+            partsCost: partsTotal,
+            date: fecha,
+            nextDate: nextDate,
+            km: km,
+            status: 'scheduled'
+          });
+          if (!orderRes || !orderRes.success) {
+            alert('⚠️ ' + (orderRes?.message || 'No se pudo registrar la orden de mantenimiento.'));
+            return;
+          }
+
           orderParts.forEach(p => {
             if (MotoData.addPartUsage) {
               MotoData.addPartUsage({
@@ -5206,35 +5532,24 @@
             }
           });
 
-          MotoData.addMaintenanceOrder({
-            plate: placa,
-            driver: v.driver || 'Conductor asignado',
-            type: tipo,
-            serviceName: serviceName,
-            partsUsed: partsSummary,
-            desc: desc,
-            cost: totalCost,
-            date: fecha,
-            nextDate: nextDate,
-            km: km,
-            status: 'scheduled'
-          });
-
-          if (totalCost > 0 && cuenta) {
+          // Solo descontar mano de obra de la cuenta bancaria: los repuestos ya fueron pagados al comprar stock
+          if (laborCost > 0 && cuenta) {
             MotoData.addTransaction({
               type: 'expense',
               account: cuenta,
               plate: placa,
               category: 'Mantenimiento',
-              concept: `${tipo}: ${serviceName} - ${placa}`,
-              amount: totalCost,
+              concept: `${tipo} (Mano de obra): ${serviceName} - ${placa}`,
+              amount: laborCost,
               date: fecha
             });
           }
 
+          formMantenimiento.reset();
+          if (mantFechaInput) mantFechaInput.value = getTodayISO();
           orderParts = [];
           renderOrderParts();
-          alert(`¡Orden de mantenimiento para ${placa} (${serviceName}) guardada exitosamente!`);
+          alert(`¡Orden de mantenimiento para ${placa} (${serviceName}) guardada exitosamente!${partsTotal > 0 ? '\n(Los repuestos se descontaron del inventario sin duplicar el cobro en caja.)' : ''}`);
           navigateTo('mantenimientos');
           if (typeof renderMaintenanceTable === 'function') renderMaintenanceTable();
         } catch (err) {
@@ -5300,6 +5615,10 @@
         }
 
         const val = Number(document.getElementById('doc-valor')?.value || 0);
+        if (!Number.isFinite(val) || val < 0) {
+          alert('⚠️ El valor del documento debe ser mayor o igual a 0.');
+          return;
+        }
         const cuenta = document.getElementById('doc-cuenta')?.value || '';
         const numero = document.getElementById('doc-numero')?.value.trim() || `POL-${Date.now().toString().slice(-6)}`;
         const entidad = document.getElementById('doc-entidad')?.value.trim() || (tipo === 'SOAT' ? 'Aseguradora SOAT' : 'CDA / Tránsito');
@@ -5453,7 +5772,7 @@
             }
             alert(`¡Transferencia de $${monto.toLocaleString('es-CO')} de ${cuenta} hacia ${cuentaDestino} registrada sin afectar tus gastos ni ingresos!`);
           } else {
-            MotoData.addTransaction({
+            const txRes = MotoData.addTransaction({
               type: esIngreso ? 'income' : 'expense',
               account: cuenta,
               category: categoria,
@@ -5463,6 +5782,10 @@
               amount: monto,
               date: fecha
             });
+            if (!txRes || !txRes.success) {
+              alert('❌ ' + (txRes?.message || 'No se pudo registrar el movimiento.'));
+              return;
+            }
             alert(`¡Movimiento de ${esIngreso ? 'ingreso' : 'egreso'} por $${monto.toLocaleString('es-CO')} en ${cuenta} registrado con éxito!`);
           }
 

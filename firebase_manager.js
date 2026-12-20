@@ -233,16 +233,11 @@ window.MotoData = {
       const isCleaned = localStorage.getItem(CLEAN_FLAG) === 'true';
 
       let containsLegacyDemo = false;
-      if (stored && wsId === 'primary') {
+      if (stored && wsId === 'primary' && !isCleaned) {
         try {
           const parsed = JSON.parse(stored);
           const demoPlates = ['MCT-305', 'MCT-218', 'MCT-402', 'MCT-514', 'MCT-109', 'MCT-611'];
           const hasDemoVehicles = parsed.vehicles && parsed.vehicles.some(v => demoPlates.includes(v.plate));
-          const hasDemoTx = parsed.transactions && parsed.transactions.some(t => 
-            (t.concept && t.concept.includes('Liquidación')) || 
-            (t.concept && t.concept.includes('embrague')) ||
-            (t.amount === 540000 || t.amount === 560000)
-          );
           const hasDemoOrders = parsed.maintenanceOrders && parsed.maintenanceOrders.some(o => demoPlates.includes(o.plate));
           const hasDemoDocs = parsed.documents && parsed.documents.some(d => demoPlates.includes(d.plate));
           const hasDemoAccounts = parsed.accounts && parsed.accounts.some(a => [5120000, 2480000, 1150000].includes(a.balance));
@@ -251,7 +246,7 @@ window.MotoData = {
             ['Caja Efectivo', 'Nequi Flota', 'Bancolombia Ahorros'].includes(a.name)
           );
 
-          if (hasDemoVehicles || hasDemoTx || hasDemoOrders || hasDemoDocs || hasDemoAccounts) {
+          if (hasDemoVehicles || hasDemoOrders || hasDemoDocs || hasDemoAccounts) {
             containsLegacyDemo = true;
           }
           if (!containsLegacyDemo && hasOldDefaultAccounts) {
@@ -286,6 +281,7 @@ window.MotoData = {
         if (!this.data.settings) {
           this.data.settings = JSON.parse(JSON.stringify(DEFAULT_INITIAL_DATA.settings));
         }
+        this.reconcileAccountBalances(false);
       }
     } catch (e) {
       this.data = JSON.parse(JSON.stringify(DEFAULT_INITIAL_DATA));
@@ -296,6 +292,7 @@ window.MotoData = {
     if (window.AuthManager && !window.AuthManager.getCurrentUser()) return;
     try {
       localStorage.setItem(this._getLocalDataKey(), JSON.stringify(this.data));
+      localStorage.setItem(this._getCleanFlagKey(), 'true');
     } catch (e) {
       console.error('Error saving local data:', e);
     }
@@ -479,7 +476,17 @@ window.MotoData = {
 
         if (!isCloudDemo && cloudData && Array.isArray(cloudData.vehicles)) {
           this.data = cloudData;
+          this.getCleanData();
+          const reconciled = this.reconcileAccountBalances(false);
           this.saveToLocal();
+          if (reconciled) {
+            try {
+              const clean = JSON.parse(JSON.stringify(this.data));
+              await docRef.set(clean);
+            } catch (re) {
+              console.warn('Error persisting reconciled balances:', re);
+            }
+          }
           window.dispatchEvent(new CustomEvent('motocontrol-data-updated'));
         } else if (isCloudDemo) {
           await docRef.set(currentData);
@@ -577,6 +584,12 @@ window.MotoData = {
     if (!chk2.ok) return { success: false, message: chk2.message };
     const data = this.getCleanData();
     const actor = this.getActor();
+    const cleanPlate = String(vehicle.plate || '').trim().toUpperCase();
+    if (!cleanPlate) return { success: false, message: 'La placa del motocarro es obligatoria.' };
+    if (data.vehicles.some(v => String(v.plate || '').trim().toUpperCase() === cleanPlate)) {
+      return { success: false, message: `Ya existe un motocarro registrado con la placa ${cleanPlate}.` };
+    }
+    vehicle.plate = cleanPlate;
     if (!vehicle.color) vehicle.color = 'Azul';
     if (!vehicle.driver || vehicle.driver === 'Sin conductor') {
       vehicle.driver = 'Sin conductor';
@@ -626,6 +639,11 @@ window.MotoData = {
     if (!chk2.ok) return { success: false, message: chk2.message };
     const data = this.getCleanData();
     const actor = this.getActor();
+    const cleanPlate = String(buyData.plate || '').trim().toUpperCase();
+    if (!cleanPlate) return { success: false, message: 'La placa del motocarro es obligatoria.' };
+    if (data.vehicles.some(v => String(v.plate || '').trim().toUpperCase() === cleanPlate)) {
+      return { success: false, message: `Ya existe un motocarro registrado con la placa ${cleanPlate}.` };
+    }
     const driverName = (buyData.driver || '').trim() || 'Sin conductor';
     const hasDriver = driverName !== 'Sin conductor';
     const cedulaVal = hasDriver ? ((buyData.cedula || '').trim() || '-') : '-';
@@ -678,6 +696,8 @@ window.MotoData = {
 
   // 3. Venta de Motocarro (Baja de Flota + Ingreso Financiero)
   sellVehicle(saleData) {
+    const chkFleet = this.canDo('manage_fleet');
+    if (!chkFleet.ok) return { success: false, message: chkFleet.message };
     const chk = this.canDo('edit');
     if (!chk.ok) return { success: false, message: chk.message };
     const data = this.getCleanData();
@@ -720,10 +740,11 @@ window.MotoData = {
     if (!chk.ok) return { success: false, message: chk.message };
     const chk2 = this.canDo('create');
     if (!chk2.ok) return { success: false, message: chk2.message };
-    if (!this.data.spareParts) this.data.spareParts = [];
+    const data = this.getCleanData();
     const name = (partData.name || '').trim();
     const code = (partData.code || '').trim();
-    const existing = this.data.spareParts.find(p => 
+    if (!name) return { success: false, message: 'El nombre del repuesto es obligatorio.' };
+    const existing = data.spareParts.find(p => 
       (name && p.name && p.name.toLowerCase() === name.toLowerCase()) || 
       (code && p.code && p.code.toLowerCase() === code.toLowerCase())
     );
@@ -731,20 +752,27 @@ window.MotoData = {
     const qty = Number(partData.qty !== undefined ? partData.qty : (partData.stock !== undefined ? partData.stock : 1));
     const unitPrice = Number(partData.unitPrice !== undefined ? partData.unitPrice : (partData.price !== undefined ? partData.price : 0));
     const minStock = Number(partData.minStock !== undefined ? partData.minStock : (partData.min !== undefined ? partData.min : 2));
+    if (!Number.isFinite(qty) || qty <= 0) return { success: false, message: 'La cantidad debe ser un número mayor a 0.' };
+    if (!Number.isFinite(unitPrice) || unitPrice < 0) return { success: false, message: 'El precio unitario no puede ser negativo.' };
+    if (!Number.isFinite(minStock) || minStock < 0) return { success: false, message: 'El stock mínimo no puede ser negativo.' };
     const totalCost = qty * unitPrice;
     const isInitial = Boolean(partData.isInitial);
 
     if (existing) {
       const editChk = this.canDo('edit');
       if (!editChk.ok) return { success: false, message: editChk.message };
-      existing.stock = (existing.stock || 0) + qty;
+      existing.stock = Number(existing.stock || 0) + qty;
       if (unitPrice > 0) existing.unitPrice = unitPrice;
       if (partData.supplier) existing.supplier = partData.supplier;
       if (minStock > 0) existing.minStock = minStock;
     } else {
       const actor = this.getActor();
-      this.data.spareParts.unshift({
-        code: code || ('REP-' + String(this.data.spareParts.length + 1).padStart(3, '0')),
+      const maxNum = data.spareParts.reduce((m, p) => {
+        const match = String(p.code || '').match(/^REP-(\d+)$/i);
+        return match ? Math.max(m, Number(match[1])) : m;
+      }, data.spareParts.length);
+      data.spareParts.unshift({
+        code: code || ('REP-' + String(maxNum + 1).padStart(3, '0')),
         name: name,
         category: partData.category || 'Repuestos generales',
         stock: qty,
@@ -1024,29 +1052,57 @@ window.MotoData = {
     return { success: true };
   },
 
+  reconcileAccountBalances(shouldPersist = false) {
+    const data = this.getCleanData();
+    let changed = false;
+    data.accounts.forEach(acc => {
+      const accLower = String(acc.name || '').trim().toLowerCase();
+      if (!accLower) return;
+      let calculated = 0;
+      data.transactions.forEach(t => {
+        const amt = Number(t.amount || 0);
+        if (!Number.isFinite(amt) || amt <= 0) return;
+        if (this.isTransferTx(t)) {
+          if (String(t.fromAccount || '').trim().toLowerCase() === accLower) calculated -= amt;
+          if (String(t.toAccount || '').trim().toLowerCase() === accLower) calculated += amt;
+        } else if (String(t.account || '').trim().toLowerCase() === accLower) {
+          if (t.type === 'income') calculated += amt;
+          else if (t.type === 'expense') calculated -= amt;
+        }
+      });
+      if (Number(acc.balance || 0) !== calculated) {
+        acc.balance = calculated;
+        changed = true;
+      }
+    });
+    if (changed && shouldPersist) {
+      this.persist();
+    }
+    return changed;
+  },
+
   addTransaction(tx) {
     const chk = this.canDo('create');
     if (!chk.ok) return { success: false, message: chk.message };
     const data = this.getCleanData();
     const actor = this.getActor();
+    const amt = Number(tx.amount);
+    if (!Number.isFinite(amt) || amt <= 0) {
+      return { success: false, message: 'El monto del movimiento debe ser mayor a 0.' };
+    }
     if (!tx.id) tx.id = 'tx-' + Date.now() + '-' + Math.floor(Math.random() * 1000);
     const { skipBalanceUpdate, skipAudit, ...cleanTx } = tx;
+    cleanTx.amount = amt;
     cleanTx.createdBy = cleanTx.createdBy || actor.name;
     cleanTx.createdByEmail = cleanTx.createdByEmail || actor.email;
     cleanTx.createdByRole = cleanTx.createdByRole || actor.role;
     cleanTx.createdAt = cleanTx.createdAt || this.getNowLocalTimestamp();
     data.transactions.unshift(cleanTx);
 
-    if (!skipBalanceUpdate) {
-      const acct = data.accounts.find(a => a.name.toLowerCase() === (cleanTx.account || '').toLowerCase());
-      if (acct) {
-        if (cleanTx.type === 'income') acct.balance = Number(acct.balance || 0) + Number(cleanTx.amount || 0);
-        else if (cleanTx.type === 'expense') acct.balance = Number(acct.balance || 0) - Number(cleanTx.amount || 0);
-      }
-    }
+    this.reconcileAccountBalances(false);
     if (!skipAudit) {
       const tipoTxt = cleanTx.type === 'income' ? 'Ingreso' : 'Egreso';
-      this.logAudit('Creación', cleanTx.type === 'income' ? 'Tarifas / Caja' : 'Gastos y Cuentas', `${tipoTxt}: ${cleanTx.concept || cleanTx.category} ($${Number(cleanTx.amount || 0).toLocaleString('es-CO')}) en ${cleanTx.account || '-'}`, true);
+      this.logAudit('Creación', cleanTx.type === 'income' ? 'Tarifas / Caja' : 'Gastos y Cuentas', `${tipoTxt}: ${cleanTx.concept || cleanTx.category} ($${amt.toLocaleString('es-CO')}) en ${cleanTx.account || '-'}`, true);
     }
     this.persist();
     return { success: true };
@@ -1059,8 +1115,8 @@ window.MotoData = {
     if (!chk2.ok) return { success: false, message: chk2.message };
     const data = this.getCleanData();
     const actor = this.getActor();
-    const amt = Number(amount || 0);
-    if (!fromAccount || !toAccount || fromAccount === toAccount || amt <= 0) {
+    const amt = Number(amount);
+    if (!fromAccount || !toAccount || fromAccount === toAccount || !Number.isFinite(amt) || amt <= 0) {
       return { success: false, message: 'Datos de transferencia inválidos.' };
     }
     const fromAcc = data.accounts.find(a => a.name.toLowerCase() === fromAccount.toLowerCase());
@@ -1068,9 +1124,6 @@ window.MotoData = {
     if (!fromAcc || !toAcc) {
       return { success: false, message: 'No se encontró la cuenta origen o destino.' };
     }
-
-    fromAcc.balance = Number(fromAcc.balance || 0) - amt;
-    toAcc.balance = Number(toAcc.balance || 0) + amt;
 
     const record = {
       id: 'tx-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
@@ -1090,6 +1143,7 @@ window.MotoData = {
       createdAt: this.getNowLocalTimestamp()
     };
     data.transactions.unshift(record);
+    this.reconcileAccountBalances(false);
     this.logAudit('Transferencia', 'Gastos y Cuentas', `Traspasó $${amt.toLocaleString('es-CO')} de ${fromAcc.name} a ${toAcc.name}`, true);
     this.persist();
     return { success: true, record };
@@ -1103,19 +1157,8 @@ window.MotoData = {
     if (idx === -1) return { success: false, message: 'Movimiento no encontrado.' };
     const tx = data.transactions[idx];
     const amt = Number(tx.amount || 0);
-    if (tx.type === 'transfer' && tx.fromAccount && tx.toAccount) {
-      const fromAcc = data.accounts.find(a => a.name.toLowerCase() === tx.fromAccount.toLowerCase());
-      const toAcc = data.accounts.find(a => a.name.toLowerCase() === tx.toAccount.toLowerCase());
-      if (fromAcc) fromAcc.balance = Number(fromAcc.balance || 0) + amt;
-      if (toAcc) toAcc.balance = Number(toAcc.balance || 0) - amt;
-    } else if (tx.category !== 'Apertura de cuenta') {
-      const acct = data.accounts.find(a => a.name.toLowerCase() === (tx.account || '').toLowerCase());
-      if (acct) {
-        if (tx.type === 'income') acct.balance = Number(acct.balance || 0) - amt;
-        else if (tx.type === 'expense') acct.balance = Number(acct.balance || 0) + amt;
-      }
-    }
     data.transactions.splice(idx, 1);
+    this.reconcileAccountBalances(false);
     this.logAudit('Eliminación', 'Gastos y Cuentas', `Eliminó movimiento "${tx.concept}" ($${amt.toLocaleString('es-CO')})`, true);
     this.persist();
     return { success: true };
@@ -1316,30 +1359,33 @@ window.MotoData = {
     if (!chk.ok) return { success: false, message: chk.message };
     const chk2 = this.canDo('edit');
     if (!chk2.ok) return { success: false, message: chk2.message };
-    if (!this.data.accounts) this.data.accounts = [];
-    const name = accountData.name.trim();
-    const existing = this.data.accounts.find(a => a.name.toLowerCase() === name.toLowerCase());
+    const data = this.getCleanData();
+    const name = String(accountData.name || '').trim();
+    if (!name) return { success: false, message: 'El nombre de la cuenta es obligatorio.' };
+    const existing = data.accounts.find(a => a.name.toLowerCase() === name.toLowerCase());
     if (existing) {
       return { success: false, message: 'Ya existe una cuenta con este nombre.' };
     }
     const actor = this.getActor();
     const balance = Number(accountData.balance || 0);
+    if (!Number.isFinite(balance) || balance < 0) {
+      return { success: false, message: 'El saldo inicial debe ser un número mayor o igual a 0.' };
+    }
     const newAccount = {
       id: 'acc-' + Date.now(),
       name: name,
       type: accountData.type || 'Bancaria',
-      bank: accountData.bank || accountData.name,
+      bank: accountData.bank || name,
       number: accountData.number || 'Sin número',
       balance: balance,
       description: accountData.description || 'Cuenta para operaciones de la flota',
       createdBy: actor.name,
       createdAt: this.getNowLocalTimestamp()
     };
-    this.data.accounts.push(newAccount);
+    data.accounts.push(newAccount);
     this.logAudit('Creación', 'Gastos y Cuentas', `Creó cuenta "${name}" con saldo inicial $${balance.toLocaleString('es-CO')}`, true);
 
     if (balance > 0) {
-      // skipBalanceUpdate: true evita sumar el saldo inicial por segunda vez a newAccount.balance
       this.addTransaction({
         id: 'tx-init-' + Date.now(),
         type: 'income',
@@ -1349,7 +1395,6 @@ window.MotoData = {
         amount: balance,
         date: this.getTodayLocalISO(),
         plate: 'General',
-        skipBalanceUpdate: true,
         skipAudit: true
       });
     } else {
@@ -1697,7 +1742,11 @@ window.AuthManager = {
       if (!match || match.active === false) {
         this._clearSessionStorage();
       } else {
-        this._persistSessionObject(this._toSafeSession(match), this._isRememberedSession());
+        this._persistSessionObject(this._toSafeSession(match, {
+          workspaceId: cur.workspaceId,
+          workspaceName: cur.workspaceName,
+          memberships: cur.memberships
+        }), this._isRememberedSession());
       }
     } else if (cur && updatedUsers.length === 0) {
       this._clearSessionStorage();
