@@ -911,6 +911,7 @@ window.MotoData = {
       if (!chk.ok) return { success: false, message: chk.message };
       const actor = this.getActor();
       existing.expiry = docData.expiry;
+      if (docData.expedition !== undefined && docData.expedition !== '') existing.expedition = docData.expedition;
       if (docData.number !== undefined && docData.number !== '') existing.number = docData.number;
       if (docData.entity !== undefined && docData.entity !== '') existing.entity = docData.entity;
       if (docData.cost !== undefined && docData.cost !== null && docData.cost !== '') {
@@ -941,6 +942,7 @@ window.MotoData = {
         type: docType,
         number: docData.number || 'Registro Manual',
         entity: docData.entity || (docType === 'SOAT' ? 'Aseguradora SOAT' : (docType.includes('Tecno') ? 'CDA Certificado' : (docType.includes('Gobern') ? 'Gobernación' : 'Alcaldía / Tránsito'))),
+        expedition: docData.expedition || '',
         expiry: docData.expiry,
         cost: Number(docData.cost || 0),
         account: docData.account || '',
@@ -1242,6 +1244,7 @@ window.MotoData = {
     const computed = this.computeDocumentStatus(docData.expiry || existing.expiry);
     existing.plate = cleanPlate;
     if (docData.type) existing.type = docData.type;
+    if (docData.expedition !== undefined) existing.expedition = docData.expedition;
     if (docData.expiry) existing.expiry = docData.expiry;
     if (docData.number !== undefined) existing.number = docData.number || existing.number;
     if (docData.entity !== undefined && docData.entity !== '') existing.entity = docData.entity;

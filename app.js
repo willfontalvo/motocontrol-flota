@@ -96,6 +96,112 @@
   window.showMotoToast = showMotoToast;
   window.alert = (msg) => showMotoToast(msg);
 
+  // --- Diálogos Centrados Personalizados (Reemplazan confirm() y prompt() nativos) ---
+  function showMotoDialog({ message, title = 'Confirmar acción', confirmText = 'Confirmar', cancelText = 'Cancelar', danger = true, isPrompt = false, defaultValue = '', placeholder = '', inputType = 'text' }) {
+    return new Promise((resolve) => {
+      const backdrop = document.getElementById('mc-confirm-backdrop');
+      const titleEl = document.getElementById('mc-confirm-title');
+      const msgEl = document.getElementById('mc-confirm-message');
+      const accentEl = document.getElementById('mc-confirm-accent');
+      const iconBox = document.getElementById('mc-confirm-icon-box');
+      const iconImg = document.getElementById('mc-confirm-icon');
+      const inputWrap = document.getElementById('mc-prompt-input-wrap');
+      const inputEl = document.getElementById('mc-prompt-input');
+      const okBtn = document.getElementById('mc-confirm-ok-btn');
+      const cancelBtn = document.getElementById('mc-confirm-cancel-btn');
+
+      if (!backdrop || !okBtn || !cancelBtn) {
+        resolve(isPrompt ? null : false);
+        return;
+      }
+
+      if (titleEl) titleEl.textContent = title;
+      if (msgEl) msgEl.textContent = message;
+      okBtn.textContent = confirmText;
+      cancelBtn.textContent = cancelText;
+
+      if (danger) {
+        if (accentEl) accentEl.style.background = 'linear-gradient(90deg, #DC2626 0%, #F59E0B 100%)';
+        if (iconBox) { iconBox.style.backgroundColor = '#FEF0F0'; iconBox.style.borderColor = '#FECACA'; }
+        if (iconImg) iconImg.src = 'assets/icons/eliminar.png?v=5';
+        okBtn.className = 'px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-label text-[13.5px] font-semibold shadow-sm transition-colors';
+      } else {
+        if (accentEl) accentEl.style.background = 'linear-gradient(90deg, #0E9469 0%, #16B882 70%, #F5B82E 100%)';
+        if (iconBox) { iconBox.style.backgroundColor = '#EEF8F4'; iconBox.style.borderColor = '#D5ECE3'; }
+        if (iconImg) iconImg.src = 'assets/icons/seguridad.png?v=5';
+        okBtn.className = 'px-4 py-2 rounded-xl bg-light-primary hover:bg-light-primary-container text-white font-label text-[13.5px] font-semibold shadow-sm transition-colors';
+      }
+
+      if (inputWrap && inputEl) {
+        inputWrap.classList.toggle('hidden', !isPrompt);
+        if (isPrompt) {
+          inputEl.type = inputType;
+          inputEl.value = defaultValue || '';
+          inputEl.placeholder = placeholder || '';
+        }
+      }
+
+      const cleanup = (result) => {
+        backdrop.classList.add('hidden');
+        backdrop.classList.remove('flex');
+        okBtn.removeEventListener('click', onOk);
+        cancelBtn.removeEventListener('click', onCancel);
+        backdrop.removeEventListener('click', onBackdrop);
+        document.removeEventListener('keydown', onKey);
+        resolve(result);
+      };
+
+      const onOk = () => cleanup(isPrompt ? (inputEl ? inputEl.value : '') : true);
+      const onCancel = () => cleanup(isPrompt ? null : false);
+      const onBackdrop = (e) => { if (e.target === backdrop) onCancel(); };
+      const onKey = (e) => {
+        if (e.key === 'Escape') onCancel();
+        else if (e.key === 'Enter' && isPrompt) onOk();
+      };
+
+      okBtn.addEventListener('click', onOk);
+      cancelBtn.addEventListener('click', onCancel);
+      backdrop.addEventListener('click', onBackdrop);
+      document.addEventListener('keydown', onKey);
+
+      backdrop.classList.remove('hidden');
+      backdrop.classList.add('flex');
+      if (isPrompt && inputEl) {
+        setTimeout(() => { inputEl.focus(); inputEl.select(); }, 40);
+      } else {
+        setTimeout(() => okBtn.focus(), 40);
+      }
+    });
+  }
+
+  function showMotoConfirm(message, opts = {}) {
+    const isDelete = /eliminar|borrar|revocar|vaciar|desconectar/i.test(message);
+    return showMotoDialog({
+      message,
+      title: opts.title || (isDelete ? 'Confirmar eliminación' : 'Confirmar acción'),
+      confirmText: opts.confirmText || (isDelete ? 'Sí, eliminar' : 'Aceptar'),
+      cancelText: opts.cancelText || 'Cancelar',
+      danger: opts.danger !== undefined ? opts.danger : isDelete,
+      isPrompt: false
+    });
+  }
+
+  function showMotoPrompt(message, defaultValue = '', opts = {}) {
+    return showMotoDialog({
+      message,
+      title: opts.title || 'Ingresar dato',
+      confirmText: opts.confirmText || 'Aceptar',
+      cancelText: opts.cancelText || 'Cancelar',
+      danger: false,
+      isPrompt: true,
+      defaultValue,
+      placeholder: opts.placeholder || '',
+      inputType: opts.inputType || 'text'
+    });
+  }
+  window.showMotoConfirm = showMotoConfirm;
+  window.showMotoPrompt = showMotoPrompt;
+
   // --- Selector de Recordatorios Múltiples (hasta 3 por documento o mantenimiento) ---
   function updateReminderCounter(groupEl) {
     if (!groupEl || !groupEl.id) return;
@@ -642,8 +748,8 @@
   if (cancelFbBtn) cancelFbBtn.addEventListener('click', () => toggleFbModal(false));
 
   if (clearFbBtn) {
-    clearFbBtn.addEventListener('click', () => {
-      if (confirm('¿Deseas desconectar Firebase y volver a trabajar únicamente en almacenamiento local (LocalStorage)?')) {
+    clearFbBtn.addEventListener('click', async () => {
+      if (await showMotoConfirm('¿Deseas desconectar Firebase y volver a trabajar únicamente en almacenamiento local (LocalStorage)?', { title: 'Desconectar Firebase', confirmText: 'Desconectar' })) {
         if (window.MotoData && window.MotoData.clearFirebaseConfig) {
           window.MotoData.clearFirebaseConfig();
         }
@@ -1400,8 +1506,8 @@
       });
     }
 
-    function doLogout() {
-      if (confirm('¿Deseas cerrar tu sesión en MotoControl?')) {
+    async function doLogout() {
+      if (await showMotoConfirm('¿Deseas cerrar tu sesión en MotoControl?', { title: 'Cerrar sesión', confirmText: 'Cerrar sesión', danger: false })) {
         if (window.AuthManager) window.AuthManager.logout();
         editingUserId = null;
         pendingInviteToken = null;
@@ -1595,7 +1701,7 @@
       tbody.querySelectorAll('.inv-copy-btn').forEach(btn => {
         btn.addEventListener('click', async () => {
           try { await navigator.clipboard.writeText(btn.dataset.link); alert('📋 Enlace de invitación copiado.'); }
-          catch (e) { prompt('Copia este enlace de invitación:', btn.dataset.link); }
+          catch (e) { await showMotoPrompt('Copia este enlace de invitación:', btn.dataset.link, { title: 'Enlace de invitación', confirmText: 'Listo' }); }
         });
       });
       tbody.querySelectorAll('.inv-share-btn').forEach(btn => {
@@ -1606,7 +1712,7 @@
       });
       tbody.querySelectorAll('.inv-revoke-btn').forEach(btn => {
         btn.addEventListener('click', async () => {
-          if (!confirm('¿Revocar esta invitación? El enlace dejará de funcionar.')) return;
+          if (!(await showMotoConfirm('¿Revocar esta invitación? El enlace dejará de funcionar.', { title: 'Revocar invitación', confirmText: 'Sí, revocar' }))) return;
           const res = await window.AuthManager.revokeInvitation(btn.dataset.token);
           if (res.success) renderInvitationsTable();
           else alert('⚠️ ' + res.message);
@@ -1709,12 +1815,12 @@
       tbody.querySelectorAll('.sec-reset-pass-btn').forEach(btn => {
         btn.addEventListener('click', async () => {
           if (btn.dataset.linked === 'true') {
-            if (!confirm(`¿Enviar enlace para restablecer contraseña al correo de ${btn.dataset.name}?`)) return;
+            if (!(await showMotoConfirm(`¿Enviar enlace para restablecer contraseña al correo de ${btn.dataset.name}?`, { title: 'Restablecer contraseña', confirmText: 'Enviar enlace', danger: false }))) return;
             const res = await window.AuthManager.adminUpdateUser(btn.dataset.uid, { sendResetEmail: true });
             alert((res.success ? '✅ ' : '⚠️ ') + res.message);
             return;
           }
-          const np = prompt(`Ingresa nueva contraseña (mínimo 6 caracteres) para ${btn.dataset.name}:`);
+          const np = await showMotoPrompt(`Ingresa nueva contraseña (mínimo 6 caracteres) para ${btn.dataset.name}:`, '', { title: 'Nueva contraseña', confirmText: 'Actualizar', inputType: 'password', placeholder: 'Mínimo 6 caracteres' });
           if (!np) return;
           const res = await window.AuthManager.adminUpdateUser(btn.dataset.uid, { newPassword: np });
           if (res.success) alert(`✅ Contraseña actualizada para ${btn.dataset.name}.`);
@@ -1723,7 +1829,7 @@
       });
       tbody.querySelectorAll('.sec-del-user-btn').forEach(btn => {
         btn.addEventListener('click', async () => {
-          if (confirm(`¿Seguro que deseas eliminar el acceso de "${btn.dataset.name}"?`)) {
+          if (await showMotoConfirm(`¿Seguro que deseas eliminar el acceso de "${btn.dataset.name}"?`, { title: 'Eliminar acceso' })) {
             const res = await window.AuthManager.adminDeleteUser(btn.dataset.uid);
             if (res.success) renderUsersTable();
             else alert(res.message);
@@ -1815,7 +1921,7 @@
       const val = document.getElementById('sec-invite-share-link')?.value || '';
       if (!val) return;
       try { await navigator.clipboard.writeText(val); alert('📋 Enlace de invitación copiado.'); }
-      catch (e) { prompt('Copia este enlace de invitación:', val); }
+      catch (e) { await showMotoPrompt('Copia este enlace de invitación:', val, { title: 'Enlace de invitación', confirmText: 'Listo' }); }
     });
     document.getElementById('btn-cancel-edit-perms')?.addEventListener('click', () => {
       editingUserId = null;
@@ -1930,14 +2036,14 @@
       }
     });
 
-    function doResetDatabase() {
+    async function doResetDatabase() {
       if (window.AuthManager && !window.AuthManager.can('reset_db')) {
         alert('Solo el Administrador Principal puede restablecer la base de datos.');
         return;
       }
       const msg = '¿Deseas vaciar los datos operativos y dejar la base de datos en blanco?\n\n' +
                   'Se borrarán los motocarros, repuestos, movimientos y documentos.';
-      if (confirm(msg)) {
+      if (await showMotoConfirm(msg, { title: 'Restablecer base de datos', confirmText: 'Sí, vaciar todo' })) {
         if (window.MotoData && window.MotoData.clearAllData) {
           window.MotoData.clearAllData().then(() => {
             alert('¡Base de datos restablecida a cero! Tu sistema ahora está completamente en blanco.');
@@ -3079,9 +3185,9 @@
 
       // Listeners botones Eliminar motocarro
       tableBody.querySelectorAll('.delete-vehicle-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
+        btn.addEventListener('click', async () => {
           const plate = btn.dataset.plate;
-          if (confirm(`¿Seguro que deseas eliminar el motocarro ${plate} de la flota? Esta acción no se puede deshacer.`)) {
+          if (await showMotoConfirm(`¿Seguro que deseas eliminar el motocarro ${plate} de la flota? Esta acción no se puede deshacer.`, { title: 'Eliminar motocarro' })) {
             const res = window.MotoData.deleteVehicle(plate);
             if (res && res.success) {
               renderFleetTable();
@@ -3953,11 +4059,12 @@
           });
         });
         ordersTableBody.querySelectorAll('.delete-order-btn').forEach(btn => {
-          btn.addEventListener('click', () => {
-            if (confirm('¿Seguro que deseas eliminar esta orden de mantenimiento?')) {
+          btn.addEventListener('click', async () => {
+            if (await showMotoConfirm('¿Seguro que deseas eliminar esta orden de mantenimiento?', { title: 'Eliminar mantenimiento' })) {
               const res = window.MotoData.deleteMaintenanceOrder(btn.dataset.id);
               if (res && res.success) {
                 renderOrdersTable();
+                showMotoToast('Orden de mantenimiento eliminada.', 'success');
               } else {
                 alert('⚠️ ' + (res?.message || 'No se pudo eliminar la orden.'));
               }
@@ -4051,10 +4158,10 @@
 
       // Listeners de eliminar repuesto
       stockBody.querySelectorAll('.btn-del-part').forEach(btn => {
-        btn.addEventListener('click', () => {
+        btn.addEventListener('click', async () => {
           const name = btn.dataset.name;
           const code = btn.dataset.code;
-          if (confirm(`¿Seguro que deseas eliminar el repuesto "${name}" del inventario?`)) {
+          if (await showMotoConfirm(`¿Seguro que deseas eliminar el repuesto "${name}" del inventario?`, { title: 'Eliminar repuesto' })) {
             const res = window.MotoData.deleteSparePart(code || name);
             if (res && res.success) {
               renderStockTable();
@@ -4724,11 +4831,13 @@
       });
 
       tableBody.querySelectorAll('.delete-doc-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-          if (confirm(`¿Seguro que deseas eliminar el documento ${btn.dataset.doc} del motocarro ${btn.dataset.plate}?`)) {
+        btn.addEventListener('click', async () => {
+          if (await showMotoConfirm(`¿Seguro que deseas eliminar el documento ${btn.dataset.doc} del motocarro ${btn.dataset.plate}?`, { title: 'Eliminar documento' })) {
             const res = window.MotoData.deleteDocument(btn.dataset.id);
-            if (res && res.success) renderDocsTable();
-            else alert('⚠️ ' + (res?.message || 'No se pudo eliminar el documento.'));
+            if (res && res.success) {
+              renderDocsTable();
+              showMotoToast(`Documento ${btn.dataset.doc} de ${btn.dataset.plate} eliminado.`, 'success');
+            } else alert('⚠️ ' + (res?.message || 'No se pudo eliminar el documento.'));
           }
         });
       });
@@ -4769,6 +4878,7 @@
         const titleEl = document.getElementById('doc-modal-title');
         const entityInp = document.getElementById('modal-doc-entity');
         const numInp = document.getElementById('modal-doc-number');
+        const expedInp = document.getElementById('modal-doc-expedicion');
         const expInp = document.getElementById('modal-doc-expiry');
         const costInp = document.getElementById('modal-doc-cost');
         const acctSel = document.getElementById('modal-doc-account');
@@ -4779,6 +4889,7 @@
           if (modalDoc) modalDoc.value = existing.type || docType || 'SOAT';
           if (entityInp) entityInp.value = existing.entity || '';
           if (numInp) numInp.value = existing.number || '';
+          if (expedInp) expedInp.value = existing.expedition || '';
           if (expInp) expInp.value = existing.expiry || '';
           if (costInp) costInp.value = Number(existing.cost || 0);
           if (acctSel) acctSel.value = existing.account || '';
@@ -4796,6 +4907,7 @@
           if (docType && modalDoc) modalDoc.value = docType;
           if (entityInp) entityInp.value = '';
           if (numInp) numInp.value = '';
+          if (expedInp) expedInp.value = getTodayISO();
           if (expInp) expInp.value = '';
           if (costInp) costInp.value = 0;
           if (acctSel) acctSel.value = '';
@@ -4838,6 +4950,7 @@
         const type = modalDoc?.value || 'SOAT';
         const entityInputVal = document.getElementById('modal-doc-entity')?.value.trim() || '';
         const number = document.getElementById('modal-doc-number')?.value.trim() || `POL-${Date.now().toString().slice(-6)}`;
+        const expedition = document.getElementById('modal-doc-expedicion')?.value || '';
         const expiry = document.getElementById('modal-doc-expiry')?.value || '';
         const cost = Number(document.getElementById('modal-doc-cost')?.value || 0);
         const account = document.getElementById('modal-doc-account')?.value || '';
@@ -4866,6 +4979,7 @@
           docRes = MotoData.updateDocumentById(editId, {
             plate: plate,
             type: type,
+            expedition: expedition,
             expiry: expiry,
             number: number,
             entity: entityName,
@@ -4876,6 +4990,7 @@
         } else if (MotoData.quickUpdateDocumentByPlate) {
           docRes = MotoData.quickUpdateDocumentByPlate(plate, {
             type: type,
+            expedition: expedition,
             expiry: expiry,
             number: number,
             entity: entityName,
@@ -4891,6 +5006,7 @@
             type: type,
             entity: entityName,
             number: number,
+            expedition: expedition,
             expiry: expiry,
             cost: cost,
             account: account,
@@ -5107,12 +5223,13 @@
         `;
       } else {
         ledgerBody.querySelectorAll('.delete-tx-btn').forEach(btn => {
-          btn.addEventListener('click', () => {
-            if (confirm('¿Seguro que deseas eliminar este movimiento contable? El saldo de la cuenta se recalculará automáticamente.')) {
+          btn.addEventListener('click', async () => {
+            if (await showMotoConfirm('¿Seguro que deseas eliminar este movimiento contable? El saldo de la cuenta se recalculará automáticamente.', { title: 'Eliminar movimiento' })) {
               const res = window.MotoData.deleteTransaction(btn.dataset.id);
               if (res && res.success) {
                 renderLedgerTable();
                 if (typeof renderAccountsCards === 'function') renderAccountsCards();
+                showMotoToast('Movimiento eliminado y saldo recalculado.', 'success');
               } else {
                 alert('⚠️ ' + (res?.message || 'No se pudo eliminar el movimiento.'));
               }
@@ -5214,9 +5331,9 @@
 
       // Listeners de botones Eliminar cuenta
       grid.querySelectorAll('.btn-delete-account').forEach(btn => {
-        btn.addEventListener('click', () => {
+        btn.addEventListener('click', async () => {
           const accName = btn.dataset.accountName;
-          if (confirm(`¿Seguro que deseas eliminar la cuenta "${accName}"? Esta acción no se puede deshacer.`)) {
+          if (await showMotoConfirm(`¿Seguro que deseas eliminar la cuenta "${accName}"? Esta acción no se puede deshacer.`, { title: 'Eliminar cuenta' })) {
             const res = window.MotoData.deleteAccount(accName);
             if (res && res.success) {
               renderAccountsCards();
@@ -6054,11 +6171,13 @@
         const v = vehicles.find(veh => veh.plate === placa) || {};
 
         try {
+          const docExpedition = document.getElementById('doc-expedicion')?.value || '';
           const docReminderDays = getReminderDays('doc-reminders-group', [30, 15, 7]);
           let docRes = null;
           if (MotoData.quickUpdateDocumentByPlate) {
             docRes = MotoData.quickUpdateDocumentByPlate(placa, {
               type: tipo,
+              expedition: docExpedition,
               expiry: vence,
               number: numero,
               entity: entidad,
@@ -6070,6 +6189,7 @@
             docRes = MotoData.addDocument({
               plate: placa,
               driver: v.driver || 'Conductor asignado',
+              expedition: docExpedition,
               reminderDays: docReminderDays,
               cedula: v.cedula || '-',
               type: tipo,

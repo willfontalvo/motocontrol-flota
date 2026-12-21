@@ -2875,14 +2875,18 @@ El conductor asignado es el mismo dueño / propietario del vehículo
 </div>
 <div class="grid grid-cols-2 gap-gutter-sm">
 <label class="flex flex-col gap-1">
+<span class="font-label text-label-md text-light-on-surface" data-design-text-token="label-md">Fecha de expedición</span>
+<input class="rounded border border-light-outline-variant bg-light-surface-container-lowest font-mono text-mono-md text-light-on-surface px-2.5 py-2" id="modal-doc-expedicion" type="date" value=""/>
+</label>
+<label class="flex flex-col gap-1">
 <span class="font-label text-label-md text-light-on-surface" data-design-text-token="label-md">Vencimiento *</span>
 <input class="rounded border border-light-outline-variant bg-light-surface-container-lowest font-mono text-mono-md text-light-on-surface px-2.5 py-2" id="modal-doc-expiry" type="date" value=""/>
 </label>
+</div>
 <label class="flex flex-col gap-1">
 <span class="font-label text-label-md text-light-on-surface" data-design-text-token="label-md">Valor pagado (COP)</span>
 <input class="rounded border border-light-outline-variant bg-light-surface-container-lowest font-mono text-mono-md text-light-on-surface px-2.5 py-2" id="modal-doc-cost" min="0" step="5000" type="number" value="0"/>
 </label>
-</div>
 <div class="flex flex-col gap-1.5">
 <div class="flex items-center justify-between">
 <span class="font-label text-label-xs font-semibold text-light-on-surface">Recordatorios automáticos (hasta 3):</span>
@@ -3959,8 +3963,32 @@ Guardar Cambios de Tiempos
 </div>
 </div>
 </div>
-<script src="firebase_manager.js?v=4"></script>
+<!-- Centered Branded Confirm / Prompt Modal (Reemplaza confirm() y prompt() nativos) -->
+<div aria-modal="true" class="fixed inset-0 z-[260] hidden items-center justify-center p-4 bg-[#041F17]/45 backdrop-blur-[3px]" id="mc-confirm-backdrop" role="dialog">
+<div class="w-full max-w-md bg-white rounded-2xl border border-[#DCEAE4] shadow-2xl overflow-hidden animate-[fadeIn_160ms_ease-out]" id="mc-confirm-card">
+<div class="h-1.5 w-full bg-gradient-to-r from-[#DC2626] to-[#F59E0B]" id="mc-confirm-accent"></div>
+<div class="p-6 flex flex-col gap-4">
+<div class="flex items-start gap-3.5">
+<div class="w-12 h-12 rounded-2xl bg-[#FEF0F0] border border-[#FECACA] p-2 flex items-center justify-center shrink-0" id="mc-confirm-icon-box">
+<img alt="" aria-hidden="true" class="w-full h-full mc-icon-img" id="mc-confirm-icon" src="assets/icons/eliminar.png?v=5"/>
+</div>
+<div class="flex-1 min-w-0">
+<h3 class="font-headline text-[17px] font-bold text-[#0F2922] leading-snug" id="mc-confirm-title">Confirmar acción</h3>
+<p class="font-body text-[13.5px] text-[#4E635D] mt-1 leading-relaxed whitespace-pre-line" id="mc-confirm-message"></p>
+</div>
+</div>
+<div class="hidden" id="mc-prompt-input-wrap">
+<input class="w-full px-3.5 py-2.5 rounded-xl border border-[#D4E2DC] bg-[#F7FAF9] font-body text-[14px] text-[#0F2922] focus:bg-white focus:border-light-primary" id="mc-prompt-input" type="text" value=""/>
+</div>
+<div class="flex items-center justify-end gap-2.5 pt-1">
+<button class="px-4 py-2 rounded-xl border border-[#D8E5E0] bg-white text-[#465B55] hover:bg-[#F4F7F6] font-label text-[13.5px] font-semibold transition-colors" id="mc-confirm-cancel-btn" type="button">Cancelar</button>
+<button class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-label text-[13.5px] font-semibold shadow-sm transition-colors" id="mc-confirm-ok-btn" type="button">Confirmar</button>
+</div>
+</div>
+</div>
+</div>
+<script src="firebase_manager.js?v=5"></script>
 <!-- Views Logic Scripts -->
-<script src="app.js?v=4"></script>
+<script src="app.js?v=5"></script>
 </body>
 </html>
