@@ -282,6 +282,7 @@ window.MotoData = {
           this.data.settings = JSON.parse(JSON.stringify(DEFAULT_INITIAL_DATA.settings));
         }
         this.reconcileAccountBalances(false);
+    this.reconcileVehicleWorkshopStatus();
       }
     } catch (e) {
       this.data = JSON.parse(JSON.stringify(DEFAULT_INITIAL_DATA));
@@ -828,40 +829,62 @@ window.MotoData = {
     const chk = this.canDo('edit');
     if (!chk.ok) return { success: false, message: chk.message };
     if (!this.data.maintenanceTypes) this.data.maintenanceTypes = [];
+    const classification = typeData.classification || 'Preventivo';
+    const isCorr = classification.toLowerCase().includes('correctivo') || typeData.controlType === 'none';
     const newType = {
       id: 'mt-' + Date.now(),
-      name: typeData.name.trim(),
-      classification: typeData.classification || 'Preventivo',
-      controlType: typeData.controlType || 'dias',
-      frequencyDays: Number(typeData.frequencyDays || 30),
-      frequencyKm: Number(typeData.frequencyKm || 3000),
+      name: String(typeData.name || '').trim(),
+      classification: classification,
+      controlType: isCorr ? 'none' : (typeData.controlType || 'dias'),
+      frequencyDays: isCorr ? 0 : (Number(typeData.frequencyDays) > 0 ? Number(typeData.frequencyDays) : 30),
+      frequencyKm: isCorr ? 0 : (Number(typeData.frequencyKm) > 0 ? Number(typeData.frequencyKm) : 3000),
       estLabor: Number(typeData.estLabor || 0),
       desc: typeData.desc || ''
     };
     this.data.maintenanceTypes.push(newType);
-    this.logAudit('Creación', 'Mantenimientos', `Creó tipo de servicio ${newType.name}`, true);
+    this.logAudit('Creación', 'Mantenimientos', `Creó tipo de servicio ${newType.name} (${newType.classification})`, true);
     this.persist();
-    return { success: true };
+    return { success: true, item: newType };
   },
 
   updateMaintenanceType(id, updatedData) {
     const chk = this.canDo('edit');
     if (!chk.ok) return { success: false, message: chk.message };
-    if (!this.data.maintenanceTypes) return;
+    if (!this.data.maintenanceTypes) return { success: false, message: 'Sin tipos configurados.' };
     const idx = this.data.maintenanceTypes.findIndex(m => m.id === id);
     if (idx !== -1) {
-      this.data.maintenanceTypes[idx] = {
-        ...this.data.maintenanceTypes[idx],
-        ...updatedData
-      };
-      this.logAudit('Edición', 'Mantenimientos', `Actualizó frecuencia de ${this.data.maintenanceTypes[idx].name}`, true);
+      const merged = { ...this.data.maintenanceTypes[idx], ...updatedData };
+      const isCorr = String(merged.classification || '').toLowerCase().includes('correctivo') || merged.controlType === 'none';
+      if (isCorr) {
+        merged.controlType = 'none';
+        merged.frequencyDays = 0;
+        merged.frequencyKm = 0;
+      } else {
+        merged.controlType = merged.controlType || 'dias';
+        merged.frequencyDays = Number(merged.frequencyDays) > 0 ? Number(merged.frequencyDays) : 30;
+        merged.frequencyKm = Number(merged.frequencyKm) > 0 ? Number(merged.frequencyKm) : 3000;
+      }
+      this.data.maintenanceTypes[idx] = merged;
+      this.logAudit('Edición', 'Mantenimientos', `Actualizó servicio ${merged.name}`, true);
       this.persist();
       return { success: true };
     }
-    return { success: false };
+    return { success: false, message: 'Tipo de servicio no encontrado.' };
   },
 
-  computeDocumentStatus(expiryStr) {
+  deleteMaintenanceType(id) {
+    const chk = this.canDo('delete');
+    if (!chk.ok) return { success: false, message: chk.message };
+    if (!this.data.maintenanceTypes) return { success: false, message: 'Sin tipos configurados.' };
+    const existing = this.data.maintenanceTypes.find(m => m.id === id);
+    if (!existing) return { success: false, message: 'Tipo de servicio no encontrado.' };
+    this.data.maintenanceTypes = this.data.maintenanceTypes.filter(m => m.id !== id);
+    this.logAudit('Eliminación', 'Mantenimientos', `Eliminó tipo de servicio "${existing.name}"`, true);
+    this.persist();
+    return { success: true };
+  },
+
+  computeDocumentStatus(expiryStr, reminderDays = null) {
     if (!expiryStr || expiryStr === 'Vigente') {
       return { status: 'valid', statusText: 'Vigente' };
     }
@@ -872,10 +895,13 @@ window.MotoData = {
       return { status: 'valid', statusText: 'Vigente' };
     }
     const diffDays = Math.ceil((exp.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+    const warnDays = (Array.isArray(reminderDays) && reminderDays.length > 0)
+      ? Math.max(...reminderDays.map(Number).filter(n => n > 0), 7)
+      : 30;
     if (diffDays < 0) {
       return { status: 'expired', statusText: `Vencido (${Math.abs(diffDays)}d)` };
     }
-    if (diffDays <= 30) {
+    if (diffDays <= warnDays) {
       return { status: 'expiring', statusText: diffDays === 0 ? 'Vence hoy' : `Vence en ${diffDays}d` };
     }
     return { status: 'valid', statusText: 'Vigente' };
@@ -1136,6 +1162,7 @@ window.MotoData = {
     data.transactions.unshift(cleanTx);
 
     this.reconcileAccountBalances(false);
+    this.reconcileVehicleWorkshopStatus();
     if (!skipAudit) {
       const tipoTxt = cleanTx.type === 'income' ? 'Ingreso' : 'Egreso';
       this.logAudit('Creación', cleanTx.type === 'income' ? 'Tarifas / Caja' : 'Gastos y Cuentas', `${tipoTxt}: ${cleanTx.concept || cleanTx.category} ($${amt.toLocaleString('es-CO')}) en ${cleanTx.account || '-'}`, true);
@@ -1180,6 +1207,7 @@ window.MotoData = {
     };
     data.transactions.unshift(record);
     this.reconcileAccountBalances(false);
+    this.reconcileVehicleWorkshopStatus();
     this.logAudit('Transferencia', 'Gastos y Cuentas', `Traspasó $${amt.toLocaleString('es-CO')} de ${fromAcc.name} a ${toAcc.name}`, true);
     this.persist();
     return { success: true, record };
@@ -1233,6 +1261,7 @@ window.MotoData = {
     tx.lastUpdated = new Date().toISOString();
 
     this.reconcileAccountBalances(false);
+    this.reconcileVehicleWorkshopStatus();
     const newSummary = `${tx.type} | ${tx.account || '-'} | $${amt.toLocaleString('es-CO')}`;
     this.logAudit('Edición', 'Gastos y Cuentas', `Editó movimiento "${tx.concept}" (${oldSummary} → ${newSummary})`, true);
     this.persist();
@@ -1249,6 +1278,7 @@ window.MotoData = {
     const amt = Number(tx.amount || 0);
     data.transactions.splice(idx, 1);
     this.reconcileAccountBalances(false);
+    this.reconcileVehicleWorkshopStatus();
     this.logAudit('Eliminación', 'Gastos y Cuentas', `Eliminó movimiento "${tx.concept}" ($${amt.toLocaleString('es-CO')})`, true);
     this.persist();
     return { success: true };
@@ -1291,20 +1321,17 @@ window.MotoData = {
     const order = (data.maintenanceOrders || []).find(o => o.id === id);
     if (!order) return { success: false, message: 'Orden no encontrada.' };
     const actor = this.getActor();
+    const prevPlate = order.plate;
     Object.assign(order, updates);
     if (Array.isArray(updates.reminderDays) && updates.reminderDays.length > 0) {
       order.reminderDays = updates.reminderDays.slice(0, 3).map(Number).sort((a, b) => b - a);
     }
     const isCorrective = String(order.type || '').toLowerCase().includes('correctivo');
-    const v = (data.vehicles || []).find(veh => (veh.plate || '').toUpperCase() === (order.plate || '').toUpperCase());
-    if (isCorrective) {
-      const inWorkshop = order.status !== 'done';
-      if (v && v.status !== 'sold') {
-        v.status = inWorkshop ? 'workshop' : 'active';
-      }
-    } else {
+    if (!isCorrective) {
       order.status = 'valid';
     }
+    if (prevPlate) this.reconcileVehicleWorkshopStatus(prevPlate);
+    if (order.plate) this.reconcileVehicleWorkshopStatus(order.plate);
     order.updatedBy = actor.name;
     order.lastUpdated = new Date().toISOString();
     this.logAudit('Edición', 'Mantenimientos', `Editó orden ${order.type || 'Preventivo'} de ${order.plate}`, true);
@@ -1349,6 +1376,33 @@ window.MotoData = {
     return { success: true };
   },
 
+  reconcileVehicleWorkshopStatus(plate = null) {
+    const data = this.getCleanData();
+    const vehicles = data.vehicles || [];
+    const orders = data.maintenanceOrders || [];
+    const targets = plate
+      ? vehicles.filter(v => (v.plate || '').toUpperCase() === String(plate).trim().toUpperCase())
+      : vehicles;
+    let changed = false;
+    targets.forEach(v => {
+      if (!v || v.status === 'sold') return;
+      const pUp = (v.plate || '').toUpperCase();
+      const hasActiveCorrective = orders.some(o =>
+        (o.plate || '').toUpperCase() === pUp &&
+        String(o.type || '').toLowerCase().includes('correctivo') &&
+        o.status !== 'done'
+      );
+      if (hasActiveCorrective && v.status !== 'workshop') {
+        v.status = 'workshop';
+        changed = true;
+      } else if (!hasActiveCorrective && v.status === 'workshop') {
+        v.status = 'active';
+        changed = true;
+      }
+    });
+    return changed;
+  },
+
   completeMaintenanceOrder(id) {
     const chk = this.canDo('edit');
     if (!chk.ok) return { success: false, message: chk.message };
@@ -1356,13 +1410,7 @@ window.MotoData = {
     const order = data.maintenanceOrders.find(o => o.id === id);
     if (!order) return { success: false };
     order.status = order.status === 'done' ? 'workshop' : 'done';
-    const isCorrective = String(order.type || '').toLowerCase().includes('correctivo');
-    if (isCorrective) {
-      const v = (data.vehicles || []).find(veh => (veh.plate || '').toUpperCase() === (order.plate || '').toUpperCase());
-      if (v && v.status !== 'sold') {
-        v.status = order.status === 'done' ? 'active' : 'workshop';
-      }
-    }
+    this.reconcileVehicleWorkshopStatus(order.plate);
     this.logAudit('Edición', 'Mantenimientos', `Marcó orden de ${order.plate} como ${order.status === 'done' ? 'Operativo' : 'En taller'}`, true);
     this.persist();
     return { success: true, status: order.status };
@@ -1376,6 +1424,9 @@ window.MotoData = {
     const prevLen = data.maintenanceOrders.length;
     data.maintenanceOrders = data.maintenanceOrders.filter(o => o.id !== id);
     if (data.maintenanceOrders.length === prevLen) return { success: false };
+    if (order && order.plate) {
+      this.reconcileVehicleWorkshopStatus(order.plate);
+    }
     this.logAudit('Eliminación', 'Mantenimientos', `Eliminó orden de mantenimiento ${order ? order.plate : id}`, true);
     this.persist();
     return { success: true };
@@ -1624,6 +1675,7 @@ window.MotoData = {
     }
 
     this.reconcileAccountBalances(false);
+    this.reconcileVehicleWorkshopStatus();
     this.logAudit('Edición', 'Gastos y Cuentas', `Editó cuenta "${oldName}"${oldName !== newName ? ` → "${newName}"` : ''} (N°: ${acc.number})`, true);
     this.persist();
     return { success: true, account: acc };

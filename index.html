@@ -1314,7 +1314,7 @@ Limpiar
 </a>
 <button class="inline-flex items-center gap-2 px-3 py-2 rounded-xl border border-light-outline-variant bg-white text-light-on-surface hover:bg-light-surface-container-low font-label text-label-md transition-colors" id="btn-open-intervals-config" type="button">
 <img alt="" aria-hidden="true" class="w-5 h-5 mc-icon-img" src="assets/icons/filtros.png?v=3"/>
-<span>Configurar Tiempos (Días / Km)</span>
+<span>Gestionar Servicios y Tiempos</span>
 </button>
 <button class="inline-flex items-center gap-2 px-3 py-2 rounded-xl border border-light-outline-variant bg-white text-light-on-surface hover:bg-light-surface-container-low font-label text-label-md transition-colors" id="btn-open-new-maint-type" type="button">
 <img alt="" aria-hidden="true" class="w-5 h-5 mc-icon-img" src="assets/icons/motor.png?v=3"/>
@@ -2322,7 +2322,7 @@ El conductor asignado es el mismo dueño / propietario del vehículo
 </div>
 <select class="w-full rounded border-2 border-light-primary bg-light-surface text-light-on-surface font-body text-body-md px-gutter-sm py-2.5 focus:border-light-primary focus:ring-light-primary" id="mant-service-type">
 </select>
-<div class="p-2.5 rounded bg-light-surface-container-low border border-light-outline-variant flex flex-wrap items-center justify-between gap-2 mt-1">
+<div class="p-2.5 rounded bg-light-surface-container-low border border-light-outline-variant flex flex-wrap items-center justify-between gap-2 mt-1" id="mant-next-schedule-box">
 <div class="flex items-center gap-1.5 text-xs text-light-on-surface font-body">
 <i class="ti ti-hourglass text-[16px] text-light-primary"></i>
 <span id="mant-next-info">Próximo servicio programado automáticamente</span>
@@ -2332,7 +2332,7 @@ El conductor asignado es el mismo dueño / propietario del vehículo
 <input type="date" id="mant-next-date" class="px-2 py-1 rounded border border-light-outline-variant bg-light-surface text-xs font-mono font-bold text-light-primary"/>
 </div>
 </div>
-<div class="flex flex-col gap-2 pt-2">
+<div class="flex flex-col gap-2 pt-2" id="mant-reminders-wrap">
 <div class="flex items-center justify-between">
 <span class="font-label text-label-sm font-semibold text-light-on-surface">Recordatorios automáticos (hasta 3):</span>
 <span class="text-xs font-label font-bold text-light-primary" data-rem-counter="mant-reminders-group">3 / 3</span>
@@ -2835,7 +2835,7 @@ El conductor asignado es el mismo dueño / propietario del vehículo
 <option value="workshop">🔧 En taller (Pendiente de solución)</option>
 </select>
 </div>
-<div class="flex flex-col gap-1.5">
+<div class="flex flex-col gap-1.5" id="maint-modal-reminders-wrap">
 <div class="flex items-center justify-between">
 <span class="font-label text-label-xs font-semibold text-light-on-surface">Recordatorios (hasta 3):</span>
 <span class="text-[11px] font-label font-bold text-light-primary" data-rem-counter="maint-modal-reminders-group">3 / 3</span>
@@ -3604,8 +3604,8 @@ Volver al Inicio de Sesión
 <div class="flex items-center gap-2">
 <i class="ti ti-tools text-[24px] text-light-primary"></i>
 <div>
-<h2 class="font-headline text-headline-sm text-light-on-surface">Nuevo Tipo de Mantenimiento</h2>
-<p class="font-body text-body-sm text-light-on-surface-variant">Configura un servicio preventivo o correctivo para tu flota</p>
+<h2 class="font-headline text-headline-sm text-light-on-surface" id="mt-modal-title">Nuevo Tipo de Mantenimiento</h2>
+<p class="font-body text-body-sm text-light-on-surface-variant" id="mt-modal-subtitle">Configura un servicio preventivo o correctivo para tu flota</p>
 </div>
 </div>
 <button aria-label="Cerrar modal" class="inline-flex items-center justify-center w-8 h-8 rounded text-light-on-surface-variant hover:bg-light-surface-container-low" id="close-maint-type-modal-btn" type="button">
@@ -3613,6 +3613,7 @@ Volver al Inicio de Sesión
 </button>
 </header>
 <form class="flex flex-col gap-gutter-md" id="new-maint-type-form" novalidate>
+<input id="mt-edit-id" type="hidden" value=""/>
 <div class="flex flex-col gap-1">
 <label class="font-label text-label-md text-light-on-surface" for="mt-name">Nombre del servicio *</label>
 <input class="rounded border border-light-outline-variant bg-light-surface text-light-on-surface px-3 py-2 font-body text-body-md focus:border-light-primary" id="mt-name" placeholder="Ej. Calibración de válvulas y bujía" required="" type="text"/>
@@ -3665,7 +3666,7 @@ Volver al Inicio de Sesión
 </div>
 <div class="flex items-center justify-end gap-gutter-sm pt-gutter-xs border-t border-light-outline-variant">
 <button class="px-gutter-md py-2 rounded border border-light-outline-variant font-label text-label-md text-light-on-surface hover:bg-light-surface-container-low" id="cancel-maint-type-btn" type="button">Cancelar</button>
-<button class="px-gutter-md py-2 rounded bg-light-primary text-light-on-primary font-label text-label-md hover:bg-light-primary-container shadow-sm" type="submit">Crear Tipo de Servicio</button>
+<button class="px-gutter-md py-2 rounded bg-light-primary text-light-on-primary font-label text-label-md hover:bg-light-primary-container shadow-sm" id="mt-submit-btn" type="submit">Crear Tipo de Servicio</button>
 </div>
 </form>
 </div>
@@ -4131,8 +4132,8 @@ Guardar Cambios de Tiempos
 </div>
 </div>
 </div>
-<script src="firebase_manager.js?v=7"></script>
+<script src="firebase_manager.js?v=8"></script>
 <!-- Views Logic Scripts -->
-<script src="app.js?v=7"></script>
+<script src="app.js?v=8"></script>
 </body>
 </html>

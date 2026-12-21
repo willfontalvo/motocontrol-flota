@@ -4473,15 +4473,10 @@
       });
     }
 
-    // Modal Nuevo Tipo de Mantenimiento
+    // Modal Nuevo / Editar Tipo de Mantenimiento
     const maintTypeModal = document.getElementById('new-maint-type-modal');
-    function toggleMaintTypeModal(show) {
-      if (!maintTypeModal) return;
-      maintTypeModal.classList.toggle('hidden', !show);
-      maintTypeModal.classList.toggle('flex', show);
-    }
 
-    document.getElementById('btn-open-new-maint-type')?.addEventListener('click', () => toggleMaintTypeModal(true));
+    document.getElementById('btn-open-new-maint-type')?.addEventListener('click', () => toggleMaintTypeModal(true, null));
     document.getElementById('close-maint-type-modal-btn')?.addEventListener('click', () => toggleMaintTypeModal(false));
     document.getElementById('cancel-maint-type-btn')?.addEventListener('click', () => toggleMaintTypeModal(false));
 
@@ -4514,10 +4509,51 @@
     mtCtrlSel?.addEventListener('change', () => syncMaintTypeControlUI(false));
     syncMaintTypeControlUI(false);
 
+    function toggleMaintTypeModal(show, editTypeObj = null) {
+      if (!maintTypeModal) return;
+      const idInp = document.getElementById('mt-edit-id');
+      const titleEl = document.getElementById('mt-modal-title');
+      const subEl = document.getElementById('mt-modal-subtitle');
+      const submitBtn = document.getElementById('mt-submit-btn');
+      const nameInp = document.getElementById('mt-name');
+      const laborInp = document.getElementById('mt-labor');
+      const descInp = document.getElementById('mt-desc');
+      const daysInp = document.getElementById('mt-freq-days');
+      const kmInp = document.getElementById('mt-freq');
+
+      if (show) {
+        if (editTypeObj) {
+          if (idInp) idInp.value = editTypeObj.id || '';
+          if (titleEl) titleEl.textContent = 'Editar Tipo de Mantenimiento';
+          if (subEl) subEl.textContent = 'Corrige nombre, clasificación, tiempos o descripción del servicio';
+          if (submitBtn) submitBtn.textContent = 'Guardar Cambios';
+          if (nameInp) nameInp.value = editTypeObj.name || '';
+          if (mtClassSel) mtClassSel.value = editTypeObj.classification || 'Preventivo';
+          const isCorr = String(editTypeObj.classification || '').toLowerCase().includes('correctivo');
+          if (mtCtrlSel) mtCtrlSel.value = isCorr ? 'none' : (editTypeObj.controlType || 'dias');
+          if (daysInp) daysInp.value = isCorr ? 0 : (editTypeObj.frequencyDays || 30);
+          if (kmInp) kmInp.value = isCorr ? 0 : (editTypeObj.frequencyKm || 3000);
+          if (laborInp) laborInp.value = Number(editTypeObj.estLabor || 0);
+          if (descInp) descInp.value = editTypeObj.desc || '';
+          syncMaintTypeControlUI(false);
+        } else {
+          if (idInp) idInp.value = '';
+          if (titleEl) titleEl.textContent = 'Nuevo Tipo de Mantenimiento';
+          if (subEl) subEl.textContent = 'Configura un servicio preventivo o correctivo para tu flota';
+          if (submitBtn) submitBtn.textContent = 'Crear Tipo de Servicio';
+          maintTypeForm?.reset();
+          syncMaintTypeControlUI(true);
+        }
+      }
+      maintTypeModal.classList.toggle('hidden', !show);
+      maintTypeModal.classList.toggle('flex', show);
+    }
+
     const maintTypeForm = document.getElementById('new-maint-type-form');
     if (maintTypeForm) {
       maintTypeForm.addEventListener('submit', (e) => {
         e.preventDefault();
+        const editId = document.getElementById('mt-edit-id')?.value.trim() || '';
         const name = document.getElementById('mt-name')?.value.trim();
         if (!name) {
           alert('⚠️ Por favor ingresa el nombre del tipo de mantenimiento.');
@@ -4531,9 +4567,11 @@
         const estLabor = Number(document.getElementById('mt-labor')?.value || 0);
         const desc = document.getElementById('mt-desc')?.value.trim();
 
-        const res = MotoData.addMaintenanceType({ name, classification, controlType, frequencyDays, frequencyKm, estLabor, desc });
+        const res = editId
+          ? MotoData.updateMaintenanceType(editId, { name, classification, controlType, frequencyDays, frequencyKm, estLabor, desc })
+          : MotoData.addMaintenanceType({ name, classification, controlType, frequencyDays, frequencyKm, estLabor, desc });
         if (!res || !res.success) {
-          alert('⚠️ ' + (res?.message || 'No se pudo crear el tipo de mantenimiento.'));
+          alert('⚠️ ' + (res?.message || 'No se pudo guardar el tipo de mantenimiento.'));
           return;
         }
         toggleMaintTypeModal(false);
@@ -4542,7 +4580,9 @@
         const ctrlMsg = controlType === 'none'
           ? 'Correctivo — sin tiempo de control'
           : (controlType === 'dias' ? `${frequencyDays} días` : `${frequencyKm} km`);
-        alert(`¡Nuevo tipo de mantenimiento "${name}" configurado exitosamente (${ctrlMsg})!`);
+        alert(editId
+          ? `Servicio "${name}" actualizado exitosamente (${ctrlMsg}).`
+          : `¡Nuevo tipo de mantenimiento "${name}" configurado exitosamente (${ctrlMsg})!`);
         window.dispatchEvent(new CustomEvent('motocontrol-data-updated'));
       });
     }
@@ -4566,16 +4606,16 @@
     function renderIntervalsConfigList() {
       if (!intervalsList) return;
       const allTypes = MotoData.getMaintenanceTypes ? MotoData.getMaintenanceTypes() : [];
-      const types = allTypes.filter(t => !String(t.classification || '').toLowerCase().includes('correctivo') && t.controlType !== 'none');
-      const corrCount = allTypes.length - types.length;
+      const prevTypes = allTypes.filter(t => !String(t.classification || '').toLowerCase().includes('correctivo') && t.controlType !== 'none');
+      const corrTypes = allTypes.filter(t => String(t.classification || '').toLowerCase().includes('correctivo') || t.controlType === 'none');
       intervalsList.innerHTML = '';
 
-      if (types.length === 0) {
-        intervalsList.innerHTML = '<div class="p-4 text-center text-sm text-light-on-surface-variant font-body">No hay mantenimientos preventivos con tiempo de control configurados.</div>';
+      if (allTypes.length === 0) {
+        intervalsList.innerHTML = '<div class="p-4 text-center text-sm text-light-on-surface-variant font-body">No hay tipos de mantenimiento configurados.</div>';
         return;
       }
 
-      types.forEach(t => {
+      prevTypes.forEach(t => {
         const item = document.createElement('div');
         item.className = 'p-3.5 bg-light-surface flex flex-col gap-2.5 hover:bg-light-surface-container-low transition-colors';
         item.dataset.typeId = t.id;
@@ -4585,10 +4625,18 @@
         item.innerHTML = `
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h4 class="font-label text-label-md font-bold text-light-on-surface">${t.name}</h4>
-              <p class="font-body text-body-xs text-light-on-surface-variant">${t.desc || ''}</p>
+              <h4 class="font-label text-label-md font-bold text-light-on-surface">${escapeHtml(t.name)}</h4>
+              <p class="font-body text-body-xs text-light-on-surface-variant">${escapeHtml(t.desc || '')}</p>
             </div>
-            <span class="text-xs px-2.5 py-0.5 rounded font-label font-semibold ${t.classification === 'Preventivo' ? 'bg-success-container text-on-success-container' : 'bg-warning-container text-on-warning-container'}">${t.classification}</span>
+            <div class="inline-flex items-center gap-1.5">
+              <span class="text-xs px-2.5 py-0.5 rounded font-label font-semibold bg-success-container text-on-success-container">Preventivo</span>
+              <button type="button" class="btn-edit-mtype inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-label font-semibold text-light-primary hover:bg-light-primary/10 transition" data-id="${escapeHtml(t.id)}">
+                <img src="assets/icons/editar.png?v=8" alt="" aria-hidden="true" class="w-3.5 h-3.5 mc-icon-img"/> Editar
+              </button>
+              <button type="button" class="btn-del-mtype inline-flex items-center p-1 rounded-lg text-red-500 hover:bg-red-50 transition" data-id="${escapeHtml(t.id)}" data-name="${escapeHtml(t.name)}" title="Eliminar tipo de servicio">
+                <img src="assets/icons/eliminar.png?v=8" alt="" aria-hidden="true" class="w-3.5 h-3.5 mc-icon-img"/>
+              </button>
+            </div>
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-center pt-2 border-t border-light-outline-variant/60">
             <div class="sm:col-span-4 flex items-center gap-2">
@@ -4631,12 +4679,56 @@
 
         intervalsList.appendChild(item);
       });
-      if (corrCount > 0) {
-        const note = document.createElement('div');
-        note.className = 'p-3 bg-amber-50/70 text-xs font-body text-amber-900 flex items-center gap-2';
-        note.innerHTML = `<i class="ti ti-info-circle text-[16px] shrink-0"></i><span><strong>${corrCount} servicio${corrCount === 1 ? '' : 's'} correctivo${corrCount === 1 ? '' : 's'}</strong> no requieren tiempo de control porque ocurren sin previo aviso. Si deseas prevenir una falla, crea un servicio Preventivo.</span>`;
-        intervalsList.appendChild(note);
+
+      if (corrTypes.length > 0) {
+        const header = document.createElement('div');
+        header.className = 'px-3.5 py-2 bg-amber-50/80 text-xs font-label font-bold text-amber-900 flex items-center justify-between';
+        header.innerHTML = `<span>Servicios Correctivos (${corrTypes.length}) — Sin tiempo de control</span><span class="font-normal text-[11px]">Fallas imprevistas</span>`;
+        intervalsList.appendChild(header);
+
+        corrTypes.forEach(t => {
+          const item = document.createElement('div');
+          item.className = 'p-3 bg-white flex flex-wrap items-center justify-between gap-2 hover:bg-light-surface-container-low transition-colors';
+          item.innerHTML = `
+            <div>
+              <h4 class="font-label text-label-md font-bold text-light-on-surface">${escapeHtml(t.name)}</h4>
+              <p class="font-body text-body-xs text-light-on-surface-variant">${escapeHtml(t.desc || 'Correctivo sin tiempo de control')}</p>
+            </div>
+            <div class="inline-flex items-center gap-1.5">
+              <span class="text-xs px-2.5 py-0.5 rounded font-label font-semibold bg-warning-container text-on-warning-container">Correctivo · No aplica</span>
+              <button type="button" class="btn-edit-mtype inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-label font-semibold text-light-primary hover:bg-light-primary/10 transition" data-id="${escapeHtml(t.id)}">
+                <img src="assets/icons/editar.png?v=8" alt="" aria-hidden="true" class="w-3.5 h-3.5 mc-icon-img"/> Editar
+              </button>
+              <button type="button" class="btn-del-mtype inline-flex items-center p-1 rounded-lg text-red-500 hover:bg-red-50 transition" data-id="${escapeHtml(t.id)}" data-name="${escapeHtml(t.name)}" title="Eliminar tipo de servicio">
+                <img src="assets/icons/eliminar.png?v=8" alt="" aria-hidden="true" class="w-3.5 h-3.5 mc-icon-img"/>
+              </button>
+            </div>
+          `;
+          intervalsList.appendChild(item);
+        });
       }
+
+      intervalsList.querySelectorAll('.btn-edit-mtype').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const found = allTypes.find(x => x.id === btn.dataset.id);
+          if (found) {
+            toggleIntervalsModal(false);
+            toggleMaintTypeModal(true, found);
+          }
+        });
+      });
+
+      intervalsList.querySelectorAll('.btn-del-mtype').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const name = btn.dataset.name || 'este servicio';
+          if (!(await showMotoConfirm(`¿Seguro que deseas eliminar el tipo de mantenimiento "${name}"?`, { title: 'Eliminar tipo de servicio' }))) return;
+          const res = MotoData.deleteMaintenanceType ? MotoData.deleteMaintenanceType(btn.dataset.id) : { success: false, message: 'No disponible.' };
+          if (!res.success) { alert('⚠️ ' + res.message); return; }
+          renderIntervalsConfigList();
+          window.dispatchEvent(new CustomEvent('motocontrol-data-updated'));
+          showMotoToast(`Servicio "${name}" eliminado correctamente.`, 'success');
+        });
+      });
     }
 
     document.getElementById('btn-open-intervals-config')?.addEventListener('click', () => toggleIntervalsModal(true));
@@ -4678,10 +4770,12 @@
     const maintModal = document.getElementById('maint-modal');
     const maintModalTypeSel = document.getElementById('maint-modal-type');
     const maintModalStatusWrap = document.getElementById('maint-modal-status-wrap');
+    const maintModalRemindersWrap = document.getElementById('maint-modal-reminders-wrap');
     const syncMaintModalStatusVisibility = () => {
-      if (!maintModalStatusWrap || !maintModalTypeSel) return;
+      if (!maintModalTypeSel) return;
       const isCorr = String(maintModalTypeSel.value || '').toLowerCase().includes('correctivo');
-      maintModalStatusWrap.classList.toggle('hidden', !isCorr);
+      if (maintModalStatusWrap) maintModalStatusWrap.classList.toggle('hidden', !isCorr);
+      if (maintModalRemindersWrap) maintModalRemindersWrap.classList.toggle('hidden', isCorr);
     };
     if (maintModalTypeSel) {
       maintModalTypeSel.addEventListener('change', syncMaintModalStatusVisibility);
@@ -6395,12 +6489,20 @@
       types.forEach(t => {
         const opt = document.createElement('option');
         opt.value = t.id;
+        const isCorr = String(t.classification || '').toLowerCase().includes('correctivo') || t.controlType === 'none';
         const isDays = (t.controlType || 'dias') === 'dias';
-        const freqText = isDays ? `Cada ${t.frequencyDays || 30} días` : `Cada ${t.frequencyKm || 3000} km`;
-        opt.textContent = `${t.name} (${freqText} - ${t.classification})`;
-        opt.dataset.days = t.frequencyDays || 30;
-        opt.dataset.km = t.frequencyKm || 3000;
-        opt.dataset.control = t.controlType || 'dias';
+        if (isCorr) {
+          opt.textContent = `${t.name} (Correctivo — Sin tiempo de control)`;
+          opt.dataset.days = 0;
+          opt.dataset.km = 0;
+          opt.dataset.control = 'none';
+        } else {
+          const freqText = isDays ? `Cada ${t.frequencyDays || 30} días` : `Cada ${t.frequencyKm || 3000} km`;
+          opt.textContent = `${t.name} (${freqText} - ${t.classification})`;
+          opt.dataset.days = t.frequencyDays || 30;
+          opt.dataset.km = t.frequencyKm || 3000;
+          opt.dataset.control = t.controlType || 'dias';
+        }
         opt.dataset.labor = t.estLabor || 0;
         opt.dataset.name = t.name;
         opt.dataset.class = t.classification || 'Preventivo';
@@ -6418,27 +6520,37 @@
       const opt = mantServiceSelect.options[mantServiceSelect.selectedIndex];
       if (!opt) return;
 
-      const days = Number(opt.dataset.days || 30);
+      const days = Number(opt.dataset.days || 0);
       const control = opt.dataset.control || 'dias';
       const labor = Number(opt.dataset.labor || 0);
+      const isCorr = String(opt.dataset.class || '').toLowerCase().includes('correctivo') || control === 'none';
 
       if (mantManoObra && (!mantManoObra.value || mantManoObra.value == '0') && labor > 0) {
         mantManoObra.value = labor;
         renderOrderParts();
       }
 
+      if (isCorr) {
+        mantNextDateInput.value = '';
+        if (mantNextInfo) {
+          mantNextInfo.textContent = 'Correctivo — No aplica tiempo de control ni próxima fecha.';
+        }
+        return;
+      }
+
+      const safeDays = days > 0 ? days : 30;
       const execDateStr = mantFechaInput?.value || getTodayISO();
       const execDate = new Date(execDateStr + 'T12:00:00');
-      execDate.setDate(execDate.getDate() + days);
+      execDate.setDate(execDate.getDate() + safeDays);
 
       const nextIso = `${execDate.getFullYear()}-${String(execDate.getMonth() + 1).padStart(2, '0')}-${String(execDate.getDate()).padStart(2, '0')}`;
       mantNextDateInput.value = nextIso;
 
       if (mantNextInfo) {
         if (control === 'dias') {
-          mantNextInfo.textContent = `Ciclo por días: ${days} días. Próximo vencimiento calculado: ${nextIso}`;
+          mantNextInfo.textContent = `Ciclo por días: ${safeDays} días. Próximo vencimiento calculado: ${nextIso}`;
         } else {
-          mantNextInfo.textContent = `Ciclo por odómetro: cada ${opt.dataset.km || 3000} km (Aprox. ${days} días: ${nextIso})`;
+          mantNextInfo.textContent = `Ciclo por odómetro: cada ${opt.dataset.km || 3000} km (Aprox. ${safeDays} días: ${nextIso})`;
         }
       }
     }
@@ -6450,15 +6562,25 @@
       mantFechaInput.addEventListener('change', calcNextMaintenanceDate);
     }
 
+    const mantClassSel = document.getElementById('mant-clasificacion');
+    const mantCorrStatusWrap = document.getElementById('mant-corrective-status-wrap');
+    const mantNextScheduleBox = document.getElementById('mant-next-schedule-box');
+    const mantRemindersWrap = document.getElementById('mant-reminders-wrap');
+    const syncFormMantStatusVisibility = () => {
+      if (!mantClassSel) return;
+      const isCorr = String(mantClassSel.value || '').toLowerCase().includes('correctivo');
+      if (mantCorrStatusWrap) mantCorrStatusWrap.classList.toggle('hidden', !isCorr);
+      if (mantNextScheduleBox) mantNextScheduleBox.classList.toggle('hidden', isCorr);
+      if (mantRemindersWrap) mantRemindersWrap.classList.toggle('hidden', isCorr);
+    };
+
     if (mantServiceSelect) {
       mantServiceSelect.addEventListener('change', () => {
         const opt = mantServiceSelect.options[mantServiceSelect.selectedIndex];
-        if (opt) {
-          const classSelect = document.getElementById('mant-clasificacion');
-          if (classSelect && opt.dataset.class) {
-            classSelect.value = opt.dataset.class;
-          }
+        if (opt && mantClassSel && opt.dataset.class) {
+          mantClassSel.value = opt.dataset.class;
         }
+        syncFormMantStatusVisibility();
         calcNextMaintenanceDate();
       });
     }
@@ -6466,13 +6588,6 @@
     populateMantServiceOptions();
     window.addEventListener('motocontrol-data-updated', populateMantServiceOptions);
 
-    const mantClassSel = document.getElementById('mant-clasificacion');
-    const mantCorrStatusWrap = document.getElementById('mant-corrective-status-wrap');
-    const syncFormMantStatusVisibility = () => {
-      if (!mantCorrStatusWrap || !mantClassSel) return;
-      const isCorr = String(mantClassSel.value || '').toLowerCase().includes('correctivo');
-      mantCorrStatusWrap.classList.toggle('hidden', !isCorr);
-    };
     if (mantClassSel) {
       mantClassSel.addEventListener('change', syncFormMantStatusVisibility);
       syncFormMantStatusVisibility();
