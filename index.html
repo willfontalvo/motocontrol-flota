@@ -3932,9 +3932,19 @@ Volver al Inicio de Sesión
 <input checked="" class="mt-1 rounded text-light-primary focus:ring-light-primary" id="chk-alert-oil" type="checkbox"/>
 <div>
 <p class="font-label text-label-sm font-semibold text-light-on-surface">Cambios de Aceite y Preventivos por Días</p>
-<p class="font-body text-body-xs text-light-on-surface-variant">Avisa cuando falten 5 y 2 días para cumplir el ciclo programado (ej. 30 días).</p>
+<p class="font-body text-body-xs text-light-on-surface-variant">Avisa según los recordatorios programados (hasta 3 avisos previos al vencimiento).</p>
 </div>
 </label>
+<label class="flex items-start gap-2.5 cursor-pointer">
+<input checked="" class="mt-1 rounded text-light-primary focus:ring-light-primary" id="chk-alert-tarifas" type="checkbox"/>
+<div>
+<p class="font-label text-label-sm font-semibold text-light-on-surface">Tarifas pendientes de ayer</p>
+<p class="font-body text-body-xs text-light-on-surface-variant">Avisa si alguna unidad trabajó ayer y aún no registra el pago de su tarifa diaria.</p>
+</div>
+</label>
+</div>
+<div class="p-2.5 rounded-xl bg-emerald-50/70 border border-emerald-200 text-[11.5px] font-body text-emerald-900">
+<strong>Envío real por correo:</strong> La primera vez que envíes a un correo nuevo, revisa tu bandeja de entrada (o Spam) y haz clic en el enlace de confirmación de <strong>FormSubmit</strong>. Después de activarlo una sola vez, todos los correos llegarán directo.
 </div>
 <div class="flex items-center justify-between gap-gutter-sm pt-gutter-xs border-t border-light-outline-variant">
 <button class="inline-flex items-center gap-1.5 px-3 py-2 rounded border border-light-outline-variant text-light-primary hover:bg-light-secondary-container/40 font-label text-label-sm transition-colors" id="btn-test-email" type="button">
@@ -4132,8 +4142,8 @@ Guardar Cambios de Tiempos
 </div>
 </div>
 </div>
-<script src="firebase_manager.js?v=8"></script>
+<script src="firebase_manager.js?v=9"></script>
 <!-- Views Logic Scripts -->
-<script src="app.js?v=8"></script>
+<script src="app.js?v=9"></script>
 </body>
 </html>

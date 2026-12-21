@@ -2338,7 +2338,7 @@
 
     const docs = MotoData.getDocuments ? MotoData.getDocuments() : [];
     const alertDocsCount = docs.filter(d => {
-      const st = MotoData.computeDocumentStatus ? MotoData.computeDocumentStatus(d.expiry).status : (d.status || 'valid');
+      const st = MotoData.computeDocumentStatus ? MotoData.computeDocumentStatus(d.expiry, d.reminderDays).status : (d.status || 'valid');
       return st === 'expired' || st === 'expiring';
     }).length;
     const soatAlertsBadge = document.getElementById('form-soat-alerts-badge');
@@ -2501,7 +2501,7 @@
             const tr = document.createElement('tr');
             tr.className = 'hover:bg-light-surface-container-low transition-colors duration-state-change';
             tr.dataset.docType = d.type;
-            const computed = MotoData.computeDocumentStatus ? MotoData.computeDocumentStatus(d.expiry) : { status: d.status || 'valid', statusText: d.statusText || 'Vigente' };
+            const computed = MotoData.computeDocumentStatus ? MotoData.computeDocumentStatus(d.expiry, d.reminderDays) : { status: d.status || 'valid', statusText: d.statusText || 'Vigente' };
             const isExp = computed.status === 'expired';
             const isSoon = computed.status === 'expiring';
             const badgeClass = isExp
@@ -2537,7 +2537,7 @@
 
       const docsWithStatus = docs.map(d => ({
         ...d,
-        computed: MotoData.computeDocumentStatus ? MotoData.computeDocumentStatus(d.expiry) : { status: d.status || 'valid', statusText: d.statusText || 'Vigente' }
+        computed: MotoData.computeDocumentStatus ? MotoData.computeDocumentStatus(d.expiry, d.reminderDays) : { status: d.status || 'valid', statusText: d.statusText || 'Vigente' }
       }));
       const expiredDocs = docsWithStatus.filter(d => d.computed.status === 'expired');
       const expiringDocs = docsWithStatus.filter(d => d.computed.status === 'expiring');
@@ -4968,7 +4968,7 @@
         }
 
         const computed = (MotoData.computeDocumentStatus && doc.expiry)
-          ? MotoData.computeDocumentStatus(doc.expiry)
+          ? MotoData.computeDocumentStatus(doc.expiry, doc.reminderDays)
           : { status: doc.status || 'valid', statusText: doc.statusText || 'Vigente' };
         let docState = computed.status || 'valid';
         const docStatusText = computed.statusText || 'Por vencer';
@@ -5268,15 +5268,142 @@
     }
 
     // =========================================================================
-    // MODAL ALERTAS AUTOMÁTICAS POR CORREO
+    // MODAL ALERTAS AUTOMÁTICAS POR CORREO (ENVÍO REAL VÍA FORMSUBMIT AJAX)
     // =========================================================================
     const emailModal = document.getElementById('email-alerts-modal');
     const alertEmailsInput = document.getElementById('alert-emails-input');
     const chkSoat = document.getElementById('chk-alert-soat');
     const chkTaxes = document.getElementById('chk-alert-taxes');
     const chkOil = document.getElementById('chk-alert-oil');
+    const chkTarifas = document.getElementById('chk-alert-tarifas');
     const btnTestEmail = document.getElementById('btn-test-email');
     const emailAlertsForm = document.getElementById('email-alerts-form');
+
+    function collectActiveFleetAlerts(opts = {}) {
+      const wantSoat = opts.alertSoat !== false;
+      const wantTaxes = opts.alertTaxes !== false;
+      const wantOil = opts.alertOil !== false;
+      const wantTarifas = opts.alertTarifas !== false;
+
+      const docs = MotoData.getDocuments ? MotoData.getDocuments() : [];
+      const orders = MotoData.getMaintenanceOrders ? MotoData.getMaintenanceOrders() : [];
+      const vehicles = MotoData.getVehicles ? MotoData.getVehicles().filter(v => v.status !== 'sold') : [];
+      const yesterdayISO = getYesterdayISO();
+
+      const docLines = [];
+      const taxLines = [];
+      docs.forEach(d => {
+        const comp = MotoData.computeDocumentStatus ? MotoData.computeDocumentStatus(d.expiry, d.reminderDays) : { status: d.status || 'valid', statusText: d.statusText || 'Vigente' };
+        if (comp.status === 'expired' || comp.status === 'expiring') {
+          const tLower = String(d.type || '').toLowerCase();
+          const line = `${d.plate} (${d.driver || 'Sin conductor'}) - ${d.type}: ${comp.statusText} (Vence: ${d.expiry})`;
+          if (tLower.includes('impuesto') || tLower.includes('tránsito') || tLower.includes('transito')) {
+            if (wantTaxes) taxLines.push(line);
+          } else {
+            if (wantSoat) docLines.push(line);
+          }
+        }
+      });
+
+      const maintLines = [];
+      if (wantOil) {
+        orders.forEach(o => {
+          const st = computeMaintenanceStatus(o);
+          if (!st.isCorrective && (st.code === 'expired' || st.code === 'expiring')) {
+            maintLines.push(`${o.plate} (${o.driver || '-'}) - ${o.desc || o.serviceName || 'Preventivo'}: ${st.label} (Fecha: ${o.nextDate || o.date || '-'})`);
+          }
+        });
+      }
+
+      const tarifaLines = [];
+      if (wantTarifas && MotoData.getVehicleWorkStatus) {
+        vehicles.forEach(v => {
+          const wsY = MotoData.getVehicleWorkStatus(v, yesterdayISO);
+          if (wsY && wsY.code === 'pending') {
+            tarifaLines.push(`${v.plate} (${v.driver || '-'}) - Tarifa pendiente del ${yesterdayISO}: $ ${Number(v.dailyRate || 45000).toLocaleString('es-CO')}`);
+          }
+        });
+      }
+
+      const totalCount = docLines.length + taxLines.length + maintLines.length + tarifaLines.length;
+      return { docLines, taxLines, maintLines, tarifaLines, totalCount };
+    }
+
+    async function sendRealFleetEmail({ emailsStr, isTest = false, settings = {} }) {
+      const emailList = String(emailsStr || '')
+        .split(',')
+        .map(s => s.trim())
+        .filter(Boolean);
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      const invalid = emailList.filter(e => !emailRegex.test(e));
+      if (emailList.length === 0) {
+        return { success: false, message: 'Ingresa al menos un correo electrónico válido.' };
+      }
+      if (invalid.length > 0) {
+        return { success: false, message: `Correo(s) con formato inválido: ${invalid.join(', ')}` };
+      }
+
+      const primaryEmail = emailList[0];
+      const ccEmails = emailList.slice(1).join(',');
+      const alerts = collectActiveFleetAlerts(settings);
+      const todayISO = getTodayISO();
+
+      const payload = {
+        _subject: isTest
+          ? `MotoControl — Correo de Prueba y Resumen de Alertas (${todayISO})`
+          : `MotoControl — ${alerts.totalCount} Alerta${alerts.totalCount === 1 ? '' : 's'} Activa${alerts.totalCount === 1 ? '' : 's'} de Flota (${todayISO})`,
+        _template: 'table',
+        _captcha: 'false',
+        Sistema: 'MotoControl — Gestión de Flota de Motocarros',
+        Fecha_Reporte: todayISO,
+        Tipo_Envio: isTest ? 'Correo de prueba manual' : 'Resumen automático diario de alertas',
+        SOAT_y_Tecnomecanica: alerts.docLines.length > 0 ? alerts.docLines.join(' | ') : 'Sin documentos vencidos ni próximos a vencer',
+        Impuestos: alerts.taxLines.length > 0 ? alerts.taxLines.join(' | ') : 'Sin impuestos próximos a vencer',
+        Mantenimientos_Preventivos: alerts.maintLines.length > 0 ? alerts.maintLines.join(' | ') : 'Todos los preventivos al día',
+        Tarifas_Pendientes_Ayer: alerts.tarifaLines.length > 0 ? alerts.tarifaLines.join(' | ') : 'Sin tarifas pendientes de ayer'
+      };
+      if (ccEmails) payload._cc = ccEmails;
+
+      try {
+        const resp = await fetch(`https://formsubmit.co/ajax/${encodeURIComponent(primaryEmail)}`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json'
+          },
+          body: JSON.stringify(payload)
+        });
+        const data = await resp.json().catch(() => ({}));
+        const msgLower = String(data.message || '').toLowerCase();
+
+        if (msgLower.includes('activate') || msgLower.includes('confirm')) {
+          return {
+            success: true,
+            needsActivation: true,
+            message: `Activación pendiente para ${primaryEmail}:\n\nFormSubmit acaba de enviarte un correo de confirmación (revisa Recibidos o Spam). Haz clic en "Activate Form" una sola vez y vuelve a pulsar "Enviar Correo de Prueba".`
+          };
+        }
+
+        if (!resp.ok || data.success === 'false' || data.success === false) {
+          return {
+            success: false,
+            message: `No se pudo enviar el correo: ${data.message || `Error HTTP ${resp.status}`}. Verifica que el sitio esté abierto desde https:// (GitHub Pages) y con conexión a internet.`
+          };
+        }
+
+        return {
+          success: true,
+          needsActivation: false,
+          totalAlerts: alerts.totalCount,
+          message: `Correo enviado realmente a ${emailList.join(', ')}.\n\nResumen incluido: ${alerts.totalCount} alerta${alerts.totalCount === 1 ? '' : 's'} activa${alerts.totalCount === 1 ? '' : 's'} (SOAT/Tecno: ${alerts.docLines.length}, Impuestos: ${alerts.taxLines.length}, Preventivos: ${alerts.maintLines.length}, Tarifas ayer: ${alerts.tarifaLines.length}).`
+        };
+      } catch (err) {
+        return {
+          success: false,
+          message: `Error de red al enviar correo: ${err?.message || 'Sin conexión o bloqueado por el navegador.'}`
+        };
+      }
+    }
 
     function openEmailAlertsModal() {
       if (!emailModal) return;
@@ -5287,6 +5414,7 @@
       if (chkSoat) chkSoat.checked = settings.alertSoat !== false;
       if (chkTaxes) chkTaxes.checked = settings.alertTaxes !== false;
       if (chkOil) chkOil.checked = settings.alertOil !== false;
+      if (chkTarifas) chkTarifas.checked = settings.alertTarifas !== false;
       emailModal.classList.remove('hidden');
       emailModal.classList.add('flex');
     }
@@ -5310,30 +5438,65 @@
           emailAlertsEnabled: Boolean(emails),
           alertSoat: chkSoat ? chkSoat.checked : true,
           alertTaxes: chkTaxes ? chkTaxes.checked : true,
-          alertOil: chkOil ? chkOil.checked : true
+          alertOil: chkOil ? chkOil.checked : true,
+          alertTarifas: chkTarifas ? chkTarifas.checked : true
         };
         MotoData.saveSettings(newSettings);
         closeEmailAlertsModal();
-        alert(emails ? `✅ Notificaciones por correo activadas para:\n${emails}\n\nRecibirás avisos preventivos de SOAT, Tecno, Impuestos y Cambios de Aceite.` : 'Configuración de alertas guardada.');
+        alert(emails
+          ? `Notificaciones por correo activadas para:\n${emails}\n\nSe enviará un resumen diario automático cuando haya alertas activas.`
+          : 'Configuración de alertas guardada.');
       });
     }
 
     if (btnTestEmail) {
-      btnTestEmail.addEventListener('click', () => {
+      btnTestEmail.addEventListener('click', async () => {
         const emails = (alertEmailsInput?.value || '').trim();
         if (!emails) {
-          alert('Por favor ingresa al menos un correo electrónico para enviar la prueba.');
+          alert('⚠️ Por favor ingresa al menos un correo electrónico para enviar la prueba.');
           return;
         }
         btnTestEmail.disabled = true;
-        btnTestEmail.innerHTML = '<i class="ti ti-refresh text-[16px]"></i> Enviando...';
-        setTimeout(() => {
-          btnTestEmail.disabled = false;
-          btnTestEmail.innerHTML = '<i class="ti ti-send text-[16px]"></i> <span>Enviar Correo de Prueba</span>';
-          alert(`📧 ¡Correo de prueba enviado con éxito a:\n${emails}!\n\nEl correo incluye:\n- Vigencia de SOAT y Tecnomecánica\n- Impuesto Departamental (Gobernación) y Rodamiento (Alcaldía)\n- Recordatorio de cambios de aceite por cumplir el ciclo de días.`);
-        }, 1000);
+        btnTestEmail.innerHTML = '<i class="ti ti-refresh text-[16px] animate-spin"></i> <span>Enviando...</span>';
+        const res = await sendRealFleetEmail({
+          emailsStr: emails,
+          isTest: true,
+          settings: {
+            alertSoat: chkSoat ? chkSoat.checked : true,
+            alertTaxes: chkTaxes ? chkTaxes.checked : true,
+            alertOil: chkOil ? chkOil.checked : true,
+            alertTarifas: chkTarifas ? chkTarifas.checked : true
+          }
+        });
+        btnTestEmail.disabled = false;
+        btnTestEmail.innerHTML = '<i class="ti ti-send text-[16px]"></i> <span>Enviar Correo de Prueba</span>';
+        if (res.success) {
+          showMotoToast(res.message, res.needsActivation ? 'warning' : 'success');
+        } else {
+          showMotoToast(res.message, 'error');
+        }
       });
     }
+
+    // Envío automático diario (máximo 1 vez al día si hay alertas activas)
+    let _autoEmailAttempted = false;
+    async function maybeAutoSendDailyAlerts() {
+      if (_autoEmailAttempted) return;
+      if (window.location.protocol !== 'https:') return;
+      const settings = MotoData.getSettings ? MotoData.getSettings() : {};
+      if (!settings.emailAlertsEnabled || !settings.alertEmails) return;
+      const todayISO = getTodayISO();
+      if (settings.lastAutoEmailDate === todayISO) return;
+      const alerts = collectActiveFleetAlerts(settings);
+      if (alerts.totalCount === 0) return;
+
+      _autoEmailAttempted = true;
+      const res = await sendRealFleetEmail({ emailsStr: settings.alertEmails, isTest: false, settings });
+      if (res.success && !res.needsActivation) {
+        MotoData.saveSettings({ lastAutoEmailDate: todayISO });
+      }
+    }
+    setTimeout(maybeAutoSendDailyAlerts, 4500);
 
     renderDocsTable();
     window.addEventListener('motocontrol-data-updated', renderDocsTable);
