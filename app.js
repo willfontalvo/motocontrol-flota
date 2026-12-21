@@ -370,6 +370,13 @@
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   }
 
+  function getYesterdayISO() {
+    const todayStr = getTodayISO();
+    const [y, m, d] = todayStr.split('-').map(Number);
+    const dt = new Date(y, (m || 1) - 1, (d || 1) - 1);
+    return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+  }
+
   function matchesAccountFilter(tx, acctFilterVal) {
     if (!acctFilterVal || acctFilterVal === 'all') return true;
     const target = String(acctFilterVal).trim().toLowerCase();
@@ -3631,8 +3638,18 @@
         return;
       }
 
+      const todayISO = getTodayISO();
+      const yesterdayISO = getYesterdayISO();
+      const overdueYesterday = [];
+
       vehicles.forEach(v => {
-        const ws = MotoData.getVehicleWorkStatus ? MotoData.getVehicleWorkStatus(v) : { code: 'pending', label: 'Pendiente', paidToday: 0 };
+        const ws = MotoData.getVehicleWorkStatus ? MotoData.getVehicleWorkStatus(v, todayISO) : { code: 'pending', label: 'Pendiente', paidToday: 0 };
+        const wsYest = MotoData.getVehicleWorkStatus ? MotoData.getVehicleWorkStatus(v, yesterdayISO) : { code: 'resting' };
+        const owesYesterday = wsYest.code === 'pending';
+        if (owesYesterday) {
+          overdueYesterday.push({ v, rate: Number(v.dailyRate || 45000) });
+        }
+
         if (ws.code === 'paid') paidCnt++;
         else if (ws.code === 'pending') pendingCnt++;
         else if (ws.code === 'resting') restingCnt++;
@@ -3644,13 +3661,29 @@
         if (ws.code === 'paid') {
           badgeHtml = `<div class="flex flex-col gap-0.5"><span class="inline-flex w-fit items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-success-container text-on-success-container">Pago</span><span class="font-mono text-[11px] text-success tabular-nums">$ ${ws.paidToday.toLocaleString('es-CO')}</span></div>`;
         } else if (ws.code === 'pending') {
-          badgeHtml = `<div class="flex items-center gap-1.5 flex-wrap"><span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-warning-container text-on-warning-container">Pendiente</span><button type="button" class="quick-pay-btn px-2 py-0.5 rounded bg-light-primary text-light-on-primary text-[11px] font-label font-semibold hover:bg-light-primary-container transition-colors" data-plate="${v.plate}" data-rate="${v.dailyRate || 45000}">Cobrar</button></div>`;
+          badgeHtml = `<div class="flex items-center gap-1.5 flex-wrap">
+            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-warning-container text-on-warning-container">Pendiente</span>
+            <button type="button" class="quick-pay-btn px-2 py-0.5 rounded-lg bg-light-primary text-light-on-primary text-[11px] font-label font-semibold hover:bg-light-primary-container transition-colors" data-plate="${v.plate}" data-rate="${v.dailyRate || 45000}" data-date="${todayISO}">Cobrar</button>
+            <button type="button" class="toggle-rest-btn px-2 py-0.5 rounded-lg border border-light-outline-variant bg-light-surface-container-low text-light-on-surface-variant hover:bg-light-surface-container text-[11px] font-label font-medium transition-colors" data-plate="${v.plate}" data-date="${todayISO}" title="Marcar descanso hoy aunque sea su día de trabajo">Descanso</button>
+          </div>`;
         } else if (ws.code === 'resting') {
-          badgeHtml = `<div class="flex items-center gap-1.5 flex-wrap"><span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-light-surface-container text-light-on-surface-variant">Descansando</span><button type="button" class="quick-pay-btn text-[11px] font-label text-light-primary hover:underline" data-plate="${v.plate}" data-rate="${v.dailyRate || 45000}">Registrar</button></div>`;
+          badgeHtml = `<div class="flex items-center gap-1.5 flex-wrap">
+            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-light-surface-container text-light-on-surface-variant">${ws.isManualRest ? 'Descansando (Manual)' : 'Descansando'}</span>
+            <button type="button" class="quick-pay-btn text-[11px] font-label text-light-primary hover:underline" data-plate="${v.plate}" data-rate="${v.dailyRate || 45000}" data-date="${todayISO}">Registrar</button>
+            ${ws.isManualRest ? `<button type="button" class="toggle-rest-btn text-[11px] font-label text-amber-700 hover:underline" data-plate="${v.plate}" data-date="${todayISO}">Quitar descanso</button>` : ''}
+          </div>`;
         } else if (ws.code === 'workshop') {
           badgeHtml = `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-light-error-container text-light-on-error-container">En taller</span>`;
         } else {
           badgeHtml = `<span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-light-surface-container text-light-outline">Sin conductor</span>`;
+        }
+
+        if (owesYesterday) {
+          badgeHtml += `<div class="mt-1.5 flex items-center gap-1.5 flex-wrap">
+            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-800 border border-rose-200">⚠️ Debe ayer</span>
+            <button type="button" class="quick-pay-btn px-2 py-0.5 rounded-lg bg-rose-600 text-white text-[11px] font-label font-semibold hover:bg-rose-700 transition-colors" data-plate="${v.plate}" data-rate="${v.dailyRate || 45000}" data-date="${yesterdayISO}" data-overdue="1">Cobrar ayer</button>
+            <button type="button" class="toggle-rest-btn text-[11px] font-label text-rose-700 hover:underline" data-plate="${v.plate}" data-date="${yesterdayISO}">Descansó ayer</button>
+          </div>`;
         }
 
         const tr = document.createElement('tr');
@@ -3668,6 +3701,41 @@
         tariffVehiclesBody.appendChild(tr);
       });
 
+      // Actualizar banner de alertas de tarifas pendientes de ayer (Tarifas + Dashboard + Sidebar)
+      const overdueSection = document.getElementById('tarifas-overdue-alert');
+      const overdueTitle = document.getElementById('tarifas-overdue-title');
+      const overdueList = document.getElementById('tarifas-overdue-list');
+      const dashOverdue = document.getElementById('dashboard-tarifa-overdue-alert');
+      const dashOverdueText = document.getElementById('dashboard-tarifa-overdue-text');
+      const tarifasBadge = document.getElementById('badge-tarifas-count');
+      const tarifasBadgeText = document.getElementById('badge-tarifas-count-text');
+
+      if (overdueYesterday.length > 0) {
+        if (overdueSection) { overdueSection.classList.remove('hidden'); overdueSection.classList.add('flex'); }
+        if (overdueTitle) overdueTitle.textContent = `Tarifa pendiente de ayer (${yesterdayISO}) — ${overdueYesterday.length} unidad${overdueYesterday.length === 1 ? '' : 'es'}`;
+        if (overdueList) {
+          overdueList.innerHTML = overdueYesterday.map(({ v, rate }) => `
+            <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white border border-rose-200 shadow-xs">
+              <span class="font-mono text-xs font-bold text-rose-900">${escapeHtml(v.plate)}</span>
+              <span class="font-body text-xs text-rose-800">${escapeHtml(v.driver || '')} · $ ${rate.toLocaleString('es-CO')}</span>
+              <button type="button" class="quick-pay-btn px-2 py-0.5 rounded-lg bg-rose-600 text-white text-[11px] font-label font-semibold hover:bg-rose-700 transition" data-plate="${escapeHtml(v.plate)}" data-rate="${rate}" data-date="${yesterdayISO}" data-overdue="1">Cobrar ayer</button>
+              <button type="button" class="toggle-rest-btn px-2 py-0.5 rounded-lg border border-rose-200 text-rose-700 hover:bg-rose-50 text-[11px] font-label font-medium transition" data-plate="${escapeHtml(v.plate)}" data-date="${yesterdayISO}">Descansó</button>
+            </div>
+          `).join('');
+        }
+        if (dashOverdue) { dashOverdue.classList.remove('hidden'); dashOverdue.classList.add('flex'); }
+        if (dashOverdueText) {
+          const names = overdueYesterday.map(x => `${x.v.plate} (${x.v.driver})`).join(', ');
+          dashOverdueText.innerHTML = `<strong>Tarifa pendiente de ayer (${yesterdayISO}):</strong> ${names} trabajó ayer y aún no registra pago.`;
+        }
+        if (tarifasBadge) { tarifasBadge.classList.remove('hidden'); }
+        if (tarifasBadgeText) { tarifasBadgeText.textContent = overdueYesterday.length; }
+      } else {
+        if (overdueSection) { overdueSection.classList.add('hidden'); overdueSection.classList.remove('flex'); }
+        if (dashOverdue) { dashOverdue.classList.add('hidden'); dashOverdue.classList.remove('flex'); }
+        if (tarifasBadge) { tarifasBadge.classList.add('hidden'); }
+      }
+
       const wpPaidEl = document.getElementById('wp-count-paid');
       const wpPendEl = document.getElementById('wp-count-pending');
       const wpRestEl = document.getElementById('wp-count-resting');
@@ -3675,25 +3743,52 @@
       if (wpPendEl) wpPendEl.textContent = `Pendiente: ${pendingCnt}`;
       if (wpRestEl) wpRestEl.textContent = `Descansando: ${restingCnt}`;
 
-      tariffVehiclesBody.querySelectorAll('.quick-pay-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-          toggleFinModal(true);
-          const typeSel = document.getElementById('fin-tx-type');
-          const amtInp = document.getElementById('fin-amount');
-          const conceptInp = document.getElementById('fin-concept');
-          if (typeSel) typeSel.value = 'income';
-          syncVehicleCascadeByPlate({
-            driverSelectId: 'fin-modal-driver',
-            colorSelectId: 'fin-modal-color',
-            plateSelectId: 'fin-modal-plate',
-            badgeId: 'fin-modal-auto-badge',
-            badgeTextId: 'fin-modal-auto-badge-text',
-            plate: btn.dataset.plate || ''
+      const bindTariffRowButtons = (container) => {
+        if (!container) return;
+        container.querySelectorAll('.quick-pay-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            toggleFinModal(true);
+            const typeSel = document.getElementById('fin-tx-type');
+            const amtInp = document.getElementById('fin-amount');
+            const conceptInp = document.getElementById('fin-concept');
+            const dateInp = document.getElementById('fin-date');
+            const targetDate = btn.dataset.date || getTodayISO();
+            const isOverdue = btn.dataset.overdue === '1';
+            if (typeSel) typeSel.value = 'income';
+            syncVehicleCascadeByPlate({
+              driverSelectId: 'fin-modal-driver',
+              colorSelectId: 'fin-modal-color',
+              plateSelectId: 'fin-modal-plate',
+              badgeId: 'fin-modal-auto-badge',
+              badgeTextId: 'fin-modal-auto-badge-text',
+              plate: btn.dataset.plate || ''
+            });
+            if (amtInp) amtInp.value = btn.dataset.rate || '45000';
+            if (dateInp) dateInp.value = targetDate;
+            if (conceptInp) conceptInp.value = isOverdue ? `Tarifa diaria pendiente (${targetDate})` : 'Tarifa diaria';
           });
-          if (amtInp) amtInp.value = btn.dataset.rate || '45000';
-          if (conceptInp) conceptInp.value = 'Tarifa diaria';
         });
-      });
+        container.querySelectorAll('.toggle-rest-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const plate = btn.dataset.plate;
+            const dStr = btn.dataset.date || getTodayISO();
+            if (MotoData.toggleVehicleRestDay) {
+              const res = MotoData.toggleVehicleRestDay(plate, dStr);
+              if (res && res.success) {
+                renderTariffVehiclesTable();
+                showMotoToast(res.isResting
+                  ? `${plate} marcado en descanso para el ${dStr}.`
+                  : `Descanso manual retirado para ${plate} (${dStr}).`, 'success');
+              } else {
+                alert('⚠️ ' + (res?.message || 'No se pudo actualizar el estado de descanso.'));
+              }
+            }
+          });
+        });
+      };
+
+      bindTariffRowButtons(tariffVehiclesBody);
+      bindTariffRowButtons(overdueList);
 
       // Update form-tarifa vehicle checklist
       if (tariffFormGrid) {
@@ -3739,7 +3834,11 @@
       if (!finModal) return;
       finModal.classList.toggle('hidden', !show);
       finModal.classList.toggle('flex', show);
-      if (show && typeof populateDynamicSelects === 'function') populateDynamicSelects();
+      if (show) {
+        if (typeof populateDynamicSelects === 'function') populateDynamicSelects();
+        const finDateInp = document.getElementById('fin-date');
+        if (finDateInp && !finDateInp.value) finDateInp.value = getTodayISO();
+      }
     }
 
     document.getElementById('edit-tariff-btn')?.addEventListener('click', () => navigateTo('form-tarifa'));
@@ -3781,6 +3880,7 @@
         const vehicles = MotoData.getVehicles ? MotoData.getVehicles() : [];
         const v = vehicles.find(veh => veh.plate === plate) || {};
 
+        const txDate = document.getElementById('fin-date')?.value || getTodayISO();
         const txRes = MotoData.addTransaction({
           type: txType,
           account: acct,
@@ -3789,7 +3889,7 @@
           category: txType === 'income' ? 'Tarifa diaria' : 'Operativo',
           concept: concept,
           amount: amount,
-          date: getTodayISO()
+          date: txDate
         });
         if (!txRes || !txRes.success) {
           alert('⚠️ ' + (txRes?.message || 'No se pudo registrar el movimiento.'));
@@ -4395,19 +4495,39 @@
       });
     });
 
+    const mtClassSel = document.getElementById('mt-classification');
+    const mtCtrlSel = document.getElementById('mt-control-type');
+    const mtFreqWrap = document.getElementById('mt-freq-row-wrap');
+    const mtNoCtrlNote = document.getElementById('mt-no-control-note');
+
+    function syncMaintTypeControlUI(fromClassChange = false) {
+      const isCorr = String(mtClassSel?.value || '').toLowerCase().includes('correctivo');
+      if (fromClassChange && mtCtrlSel) {
+        mtCtrlSel.value = isCorr ? 'none' : 'dias';
+      }
+      const noControl = isCorr || (mtCtrlSel?.value === 'none');
+      if (mtFreqWrap) mtFreqWrap.classList.toggle('hidden', noControl);
+      if (mtNoCtrlNote) mtNoCtrlNote.classList.toggle('hidden', !noControl);
+    }
+
+    mtClassSel?.addEventListener('change', () => syncMaintTypeControlUI(true));
+    mtCtrlSel?.addEventListener('change', () => syncMaintTypeControlUI(false));
+    syncMaintTypeControlUI(false);
+
     const maintTypeForm = document.getElementById('new-maint-type-form');
     if (maintTypeForm) {
       maintTypeForm.addEventListener('submit', (e) => {
         e.preventDefault();
         const name = document.getElementById('mt-name')?.value.trim();
         if (!name) {
-          alert('Por favor ingresa el nombre del tipo de mantenimiento.');
+          alert('⚠️ Por favor ingresa el nombre del tipo de mantenimiento.');
           return;
         }
         const classification = document.getElementById('mt-classification')?.value || 'Preventivo';
-        const controlType = document.getElementById('mt-control-type')?.value || 'dias';
-        const frequencyDays = Number(document.getElementById('mt-freq-days')?.value || 30);
-        const frequencyKm = Number(document.getElementById('mt-freq')?.value || 3000);
+        const isCorr = classification.toLowerCase().includes('correctivo');
+        const controlType = isCorr ? 'none' : (document.getElementById('mt-control-type')?.value || 'dias');
+        const frequencyDays = (isCorr || controlType === 'none') ? 0 : Number(document.getElementById('mt-freq-days')?.value || 30);
+        const frequencyKm = (isCorr || controlType === 'none') ? 0 : Number(document.getElementById('mt-freq')?.value || 3000);
         const estLabor = Number(document.getElementById('mt-labor')?.value || 0);
         const desc = document.getElementById('mt-desc')?.value.trim();
 
@@ -4418,7 +4538,11 @@
         }
         toggleMaintTypeModal(false);
         maintTypeForm.reset();
-        alert(`¡Nuevo tipo de mantenimiento "${name}" configurado exitosamente (${controlType === 'dias' ? frequencyDays + ' días' : frequencyKm + ' km'})!`);
+        syncMaintTypeControlUI(true);
+        const ctrlMsg = controlType === 'none'
+          ? 'Correctivo — sin tiempo de control'
+          : (controlType === 'dias' ? `${frequencyDays} días` : `${frequencyKm} km`);
+        alert(`¡Nuevo tipo de mantenimiento "${name}" configurado exitosamente (${ctrlMsg})!`);
         window.dispatchEvent(new CustomEvent('motocontrol-data-updated'));
       });
     }
@@ -4441,11 +4565,13 @@
 
     function renderIntervalsConfigList() {
       if (!intervalsList) return;
-      const types = MotoData.getMaintenanceTypes ? MotoData.getMaintenanceTypes() : [];
+      const allTypes = MotoData.getMaintenanceTypes ? MotoData.getMaintenanceTypes() : [];
+      const types = allTypes.filter(t => !String(t.classification || '').toLowerCase().includes('correctivo') && t.controlType !== 'none');
+      const corrCount = allTypes.length - types.length;
       intervalsList.innerHTML = '';
 
       if (types.length === 0) {
-        intervalsList.innerHTML = '<div class="p-4 text-center text-sm text-light-on-surface-variant font-body">No hay tipos de mantenimiento configurados.</div>';
+        intervalsList.innerHTML = '<div class="p-4 text-center text-sm text-light-on-surface-variant font-body">No hay mantenimientos preventivos con tiempo de control configurados.</div>';
         return;
       }
 
@@ -4505,6 +4631,12 @@
 
         intervalsList.appendChild(item);
       });
+      if (corrCount > 0) {
+        const note = document.createElement('div');
+        note.className = 'p-3 bg-amber-50/70 text-xs font-body text-amber-900 flex items-center gap-2';
+        note.innerHTML = `<i class="ti ti-info-circle text-[16px] shrink-0"></i><span><strong>${corrCount} servicio${corrCount === 1 ? '' : 's'} correctivo${corrCount === 1 ? '' : 's'}</strong> no requieren tiempo de control porque ocurren sin previo aviso. Si deseas prevenir una falla, crea un servicio Preventivo.</span>`;
+        intervalsList.appendChild(note);
+      }
     }
 
     document.getElementById('btn-open-intervals-config')?.addEventListener('click', () => toggleIntervalsModal(true));

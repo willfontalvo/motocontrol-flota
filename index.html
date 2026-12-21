@@ -480,9 +480,14 @@
 <span class="mc-nav-icon-box"><img alt="" aria-hidden="true" class="w-full h-full mc-icon-img" src="assets/icons/flota.png?v=3"/></span>
 <span data-design-text-token="body-md">Flota y Conductores</span>
 </a>
-<a class="sidebar-nav-link" href="#tarifas">
+<a class="sidebar-nav-link justify-between" href="#tarifas">
+<span class="flex items-center gap-[11px]">
 <span class="mc-nav-icon-box"><img alt="" aria-hidden="true" class="w-full h-full mc-icon-img" src="assets/icons/tarifas.png?v=3"/></span>
 <span data-design-text-token="body-md">Tarifas</span>
+</span>
+<span id="badge-tarifas-count" class="hidden inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full bg-rose-500 text-white font-bold tabular-nums" role="status" title="Tarifas pendientes de ayer">
+<span class="font-label text-label-sm" id="badge-tarifas-count-text">0</span>
+</span>
 </a>
 <a class="sidebar-nav-link justify-between" href="#mantenimientos">
 <span class="flex items-center gap-[11px]">
@@ -608,6 +613,13 @@
 <button aria-label="Ocultar aviso" class="inline-flex items-center justify-center w-7 h-7 rounded hover:bg-warning/10" onclick="this.closest('[role=alert]').classList.add('hidden')" type="button">
 <i aria-hidden="true" class="ti ti-x text-[18px]"></i>
 </button>
+</div>
+<div class="hidden flex-wrap items-center justify-between gap-gutter-md p-gutter-md rounded-xl bg-rose-50 border border-rose-200 text-rose-900" id="dashboard-tarifa-overdue-alert" role="alert">
+<div class="flex items-center gap-3">
+<img alt="" aria-hidden="true" class="w-7 h-7 mc-icon-img shrink-0" src="assets/icons/alertas.png?v=7"/>
+<span class="font-body text-body-md" id="dashboard-tarifa-overdue-text"></span>
+</div>
+<a class="px-3 py-1.5 rounded-lg bg-rose-600 text-white font-label text-label-sm font-semibold hover:bg-rose-700 transition whitespace-nowrap" href="#tarifas">Ir a cobrar</a>
 </div>
 </section>
 <!-- Interactive Multi-Filter Bar (Dates, Bank Account & Driver) -->
@@ -1112,6 +1124,19 @@ Limpiar
 <span class="px-2.5 py-1 rounded-full bg-light-surface-container text-light-on-surface-variant font-label text-label-xs font-semibold" id="wp-count-resting">Descansando: 0</span>
 </div>
 </div>
+</section>
+<!-- Alerta de Tarifas Pendientes de Ayer -->
+<section aria-label="Tarifas pendientes de ayer" class="hidden flex-col gap-2.5 p-gutter-md rounded-2xl bg-rose-50 border border-rose-200 shadow-xs" id="tarifas-overdue-alert" role="alert">
+<div class="flex flex-wrap items-center justify-between gap-2">
+<div class="flex items-center gap-2.5">
+<img alt="" aria-hidden="true" class="w-7 h-7 mc-icon-img shrink-0" src="assets/icons/alertas.png?v=7"/>
+<div>
+<h3 class="font-headline text-label-lg font-bold text-rose-900" id="tarifas-overdue-title">Tarifa pendiente de ayer</h3>
+<p class="font-body text-body-xs text-rose-800" id="tarifas-overdue-subtitle">Unidades que estuvieron en ruta ayer y aún no registran el pago de su tarifa.</p>
+</div>
+</div>
+</div>
+<div class="flex flex-wrap items-center gap-2" id="tarifas-overdue-list"></div>
 </section>
 <!-- Tariff Rules & Financial Movements Grid -->
 <section class="grid grid-cols-1 xl:grid-cols-12 gap-gutter-lg items-stretch">
@@ -2731,10 +2756,16 @@ El conductor asignado es el mismo dueño / propietario del vehículo
 <span class="font-label text-label-md text-light-on-surface" data-design-text-token="label-md">Concepto</span>
 <input class="rounded border border-light-outline-variant bg-light-surface-container-lowest font-body text-body-md text-light-on-surface px-2.5 py-2" id="fin-concept" placeholder="Ej. Tarifa diaria o cambio de llanta" type="text"/>
 </label>
+<div class="grid grid-cols-2 gap-gutter-sm">
 <label class="flex flex-col gap-1">
 <span class="font-label text-label-md text-light-on-surface" data-design-text-token="label-md">Valor (COP)</span>
 <input class="rounded border border-light-outline-variant bg-light-surface-container-lowest font-mono text-mono-md text-light-on-surface px-2.5 py-2" id="fin-amount" min="500" step="1000" type="number" value="50000"/>
 </label>
+<label class="flex flex-col gap-1">
+<span class="font-label text-label-md text-light-on-surface" data-design-text-token="label-md">Fecha del movimiento</span>
+<input class="rounded border border-light-outline-variant bg-light-surface-container-lowest font-mono text-mono-md text-light-on-surface px-2.5 py-2" id="fin-date" type="date" value=""/>
+</label>
+</div>
 <div class="flex items-center justify-end gap-gutter-sm pt-gutter-xs">
 <button class="px-gutter-md py-2 rounded border border-light-outline-variant font-label text-label-md text-light-on-surface hover:bg-light-surface-container-low" id="cancel-fin-btn" type="button">Cancelar</button>
 <button class="px-gutter-md py-2 rounded bg-light-primary text-light-on-primary font-label text-label-md hover:bg-light-primary-container" type="submit">Guardar movimiento</button>
@@ -3599,10 +3630,14 @@ Volver al Inicio de Sesión
 <select class="rounded border-2 border-light-primary bg-light-surface text-light-on-surface px-3 py-2 font-body text-body-md focus:border-light-primary" id="mt-control-type">
 <option value="dias" selected>Por Días (Tiempo transcurrido)</option>
 <option value="km">Por Kilómetros (Odómetro)</option>
+<option value="none">No aplica (Falla imprevista)</option>
 </select>
 </div>
 </div>
-<div class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm">
+<div class="hidden p-3 rounded-xl bg-amber-50/80 border border-amber-200 text-xs font-body text-amber-900" id="mt-no-control-note">
+<strong>Sin tiempo de control:</strong> Los mantenimientos correctivos ocurren sin previo aviso y no llevan frecuencia de días ni kilómetros. Si deseas prevenir esta falla, crea un servicio <strong>Preventivo</strong>.
+</div>
+<div class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm" id="mt-freq-row-wrap">
 <div class="flex flex-col gap-1">
 <label class="font-label text-label-md text-light-on-surface font-semibold" for="mt-freq-days">Frecuencia en Días (hasta 365 días / 1 año) *</label>
 <input class="rounded border-2 border-light-primary bg-light-surface text-light-on-surface px-3 py-2 font-mono text-mono-md focus:border-light-primary" id="mt-freq-days" min="1" max="730" placeholder="Ej. 30" type="number" value="30"/>
@@ -4096,8 +4131,8 @@ Guardar Cambios de Tiempos
 </div>
 </div>
 </div>
-<script src="firebase_manager.js?v=6"></script>
+<script src="firebase_manager.js?v=7"></script>
 <!-- Views Logic Scripts -->
-<script src="app.js?v=6"></script>
+<script src="app.js?v=7"></script>
 </body>
 </html>

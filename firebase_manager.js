@@ -1027,6 +1027,10 @@ window.MotoData = {
     }
 
     const settings = this.getSettings();
+    const restKey = `${targetDate}|${plateUpper}`;
+    if (settings.restOverrides && settings.restOverrides[restKey]) {
+      return { code: 'resting', label: 'Descansando', isManualRest: true, paidToday: 0, isWorkingDay: false, expectedRate };
+    }
     const plan = settings.workPlan || { azulDays: 'even', salmonDays: 'odd', day31Color: 'salmon' };
     const dayNum = Number((targetDate.split('-')[2] || new Date().getDate()));
     const isSalmon = (v.color || '').toLowerCase().includes('salm');
@@ -1050,6 +1054,28 @@ window.MotoData = {
       return { code: 'idle', label: 'Sin conductor', paidToday: 0, isWorkingDay: true, expectedRate };
     }
     return { code: 'pending', label: 'Pendiente', paidToday: 0, isWorkingDay: true, expectedRate };
+  },
+
+  toggleVehicleRestDay(plate, dateStr) {
+    const chk = this.canDo('edit');
+    if (!chk.ok) return { success: false, message: chk.message };
+    const cleanPlate = String(plate || '').trim().toUpperCase();
+    if (!cleanPlate) return { success: false, message: 'Placa inválida.' };
+    const targetDate = dateStr || this.getTodayLocalISO();
+    const settings = this.getSettings();
+    const overrides = { ...(settings.restOverrides || {}) };
+    const key = `${targetDate}|${cleanPlate}`;
+    let isResting = false;
+    if (overrides[key]) {
+      delete overrides[key];
+      isResting = false;
+    } else {
+      overrides[key] = true;
+      isResting = true;
+    }
+    this.saveSettings({ restOverrides: overrides });
+    this.logAudit('Edición', 'Tarifas', `${isResting ? 'Marcó descanso' : 'Quitó descanso'} para ${cleanPlate} el ${targetDate}`, true);
+    return { success: true, isResting };
   },
 
   saveSettings(newSettings) {
