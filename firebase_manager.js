@@ -1031,14 +1031,18 @@ window.MotoData = {
     const txs = this.data?.transactions || [];
     const plateUpper = (v.plate || '').trim().toUpperCase();
     const paidToday = txs
-      .filter(t =>
-        t.date === targetDate &&
-        t.type === 'income' &&
-        !this.isTransferTx(t) &&
-        t.category !== 'Apertura de cuenta' &&
-        t.category !== 'Venta de vehículo' &&
-        (t.plate || '').trim().toUpperCase() === plateUpper
-      )
+      .filter(t => {
+        if (t.type !== 'income' || this.isTransferTx(t)) return false;
+        if (t.category === 'Apertura de cuenta' || t.category === 'Venta de vehículo') return false;
+        if ((t.plate || '').trim().toUpperCase() !== plateUpper) return false;
+        // Si el pago especifica explícitamente para qué fecha de tarifa corresponde (o lo indica en el concepto), usar esa fecha
+        let effectiveTariffDate = t.tariffForDate || '';
+        if (!effectiveTariffDate && t.concept) {
+          const m = String(t.concept).match(/\((\d{4}-\d{2}-\d{2})\)/);
+          if (m) effectiveTariffDate = m[1];
+        }
+        return (effectiveTariffDate || t.date) === targetDate;
+      })
       .reduce((sum, t) => sum + Number(t.amount || 0), 0);
 
     const expectedRate = Number(v.dailyRate || 45000);

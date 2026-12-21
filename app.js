@@ -3752,6 +3752,7 @@
             const amtInp = document.getElementById('fin-amount');
             const conceptInp = document.getElementById('fin-concept');
             const dateInp = document.getElementById('fin-date');
+            const tariffForInp = document.getElementById('fin-tariff-for-date');
             const targetDate = btn.dataset.date || getTodayISO();
             const isOverdue = btn.dataset.overdue === '1';
             if (typeSel) typeSel.value = 'income';
@@ -3765,6 +3766,7 @@
             });
             if (amtInp) amtInp.value = btn.dataset.rate || '45000';
             if (dateInp) dateInp.value = targetDate;
+            if (tariffForInp) tariffForInp.value = targetDate;
             if (conceptInp) conceptInp.value = isOverdue ? `Tarifa diaria pendiente (${targetDate})` : 'Tarifa diaria';
           });
         });
@@ -3837,7 +3839,9 @@
       if (show) {
         if (typeof populateDynamicSelects === 'function') populateDynamicSelects();
         const finDateInp = document.getElementById('fin-date');
-        if (finDateInp && !finDateInp.value) finDateInp.value = getTodayISO();
+        if (finDateInp) finDateInp.value = getTodayISO();
+        const finTariffForInp = document.getElementById('fin-tariff-for-date');
+        if (finTariffForInp) finTariffForInp.value = '';
       }
     }
 
@@ -3881,6 +3885,7 @@
         const v = vehicles.find(veh => veh.plate === plate) || {};
 
         const txDate = document.getElementById('fin-date')?.value || getTodayISO();
+        const tariffForDate = document.getElementById('fin-tariff-for-date')?.value || txDate;
         const txRes = MotoData.addTransaction({
           type: txType,
           account: acct,
@@ -3889,7 +3894,8 @@
           category: txType === 'income' ? 'Tarifa diaria' : 'Operativo',
           concept: concept,
           amount: amount,
-          date: txDate
+          date: txDate,
+          tariffForDate: txType === 'income' ? tariffForDate : ''
         });
         if (!txRes || !txRes.success) {
           alert('⚠️ ' + (txRes?.message || 'No se pudo registrar el movimiento.'));
@@ -3898,9 +3904,12 @@
 
         toggleFinModal(false);
         finForm.reset();
+        const ftf = document.getElementById('fin-tariff-for-date');
+        if (ftf) ftf.value = '';
         renderTarifasMovements();
         renderTariffVehiclesTable();
         renderTarifasKPIs();
+        window.dispatchEvent(new CustomEvent('motocontrol-data-updated'));
         alert(`${txType === 'income' ? 'Recaudo' : 'Gasto'} de $ ${amount.toLocaleString('es-CO')} registrado en ${acct}.`);
       });
     }
