@@ -5,7 +5,7 @@
 <meta charset="utf-8"/>
 <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
 <title>MotoControl — Sistema de Gestión Operativa y Financiera de Flota</title>
-<link href="assets/logo.png" rel="icon" type="image/png"/>
+<link href="assets/logo-mark.png?v=3" rel="icon" type="image/png"/>
 <!-- Tailwind CSS with Forms and Container Queries -->
 <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
 <script id="tailwind-config">
@@ -307,6 +307,61 @@
       background: #8AA79D;
     }
 
+    /* Custom Illustrated Icon Helpers */
+    .mc-nav-icon-box {
+      width: 32px;
+      height: 32px;
+      border-radius: 9px;
+      background: rgba(255, 255, 255, 0.94);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 4px;
+      flex-shrink: 0;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14);
+      transition: transform 160ms ease, background-color 160ms ease;
+    }
+
+    #app-sidebar .sidebar-nav-link:hover .mc-nav-icon-box,
+    #app-sidebar .sidebar-nav-cta:hover .mc-nav-icon-box {
+      transform: scale(1.06);
+      background: #FFFFFF;
+    }
+
+    #app-sidebar .sidebar-nav-link.is-active .mc-nav-icon-box {
+      background: #FFFFFF;
+      box-shadow: 0 2px 6px rgba(4, 30, 22, 0.22);
+    }
+
+    .mc-kpi-icon-box {
+      width: 40px;
+      height: 40px;
+      border-radius: 12px;
+      background: #EEF8F4;
+      border: 1px solid #D5ECE3;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 6px;
+      flex-shrink: 0;
+    }
+
+    .mc-kpi-icon-box.is-amber {
+      background: #FEF6E0;
+      border-color: #FDE4A5;
+    }
+
+    .mc-kpi-icon-box.is-rose {
+      background: #FEF0F0;
+      border-color: #FECACA;
+    }
+
+    .mc-icon-img {
+      object-fit: contain;
+      display: inline-block;
+      flex-shrink: 0;
+    }
+
     /* Smooth transitions for tabs and views */
     .app-view {
       animation: fadeIn 200ms cubic-bezier(0.2, 0, 0, 1);
@@ -331,8 +386,8 @@
 <!-- Brand Header -->
 <div class="flex items-center justify-between gap-2 px-1.5 pt-2 pb-3 border-b border-white/10">
 <div class="flex items-center gap-3">
-<div class="w-11 h-11 rounded-xl bg-white p-1 shadow-md ring-1 ring-white/20 flex items-center justify-center shrink-0 overflow-hidden">
-<img alt="Logo MotoControl" class="w-full h-full object-contain" src="assets/logo.png"/>
+<div class="w-11 h-11 rounded-xl bg-white p-1 shadow-md ring-1 ring-white/25 flex items-center justify-center shrink-0 overflow-hidden">
+<img alt="Logo MotoControl" class="w-full h-full object-contain" src="assets/logo-mark.png?v=3"/>
 </div>
 <div>
 <p class="font-headline text-[18px] font-bold text-white leading-tight tracking-tight" data-design-text-token="headline-sm">MotoControl</p>
@@ -344,22 +399,22 @@
 </button>
 </div>
 <!-- Primary Navigation -->
-<nav aria-label="Módulos de la flota" class="flex flex-col gap-1">
+<nav aria-label="Módulos de la flota" class="flex flex-col gap-1.5">
 <a aria-current="page" class="sidebar-nav-link is-active" href="#dashboard">
-<i aria-hidden="true" class="ti ti-layout-grid text-[20px]"></i>
+<span class="mc-nav-icon-box"><img alt="" aria-hidden="true" class="w-full h-full mc-icon-img" src="assets/icons/dashboard.png?v=3"/></span>
 <span data-design-text-token="label-lg">Dashboard</span>
 </a>
 <a class="sidebar-nav-link" href="#flota">
-<i aria-hidden="true" class="ti ti-motorbike text-[20px]"></i>
+<span class="mc-nav-icon-box"><img alt="" aria-hidden="true" class="w-full h-full mc-icon-img" src="assets/icons/flota.png?v=3"/></span>
 <span data-design-text-token="body-md">Flota y Conductores</span>
 </a>
 <a class="sidebar-nav-link" href="#tarifas">
-<i aria-hidden="true" class="ti ti-cash text-[20px]"></i>
+<span class="mc-nav-icon-box"><img alt="" aria-hidden="true" class="w-full h-full mc-icon-img" src="assets/icons/tarifas.png?v=3"/></span>
 <span data-design-text-token="body-md">Tarifas</span>
 </a>
 <a class="sidebar-nav-link justify-between" href="#mantenimientos">
 <span class="flex items-center gap-[11px]">
-<i aria-hidden="true" class="ti ti-tool text-[20px]"></i>
+<span class="mc-nav-icon-box"><img alt="" aria-hidden="true" class="w-full h-full mc-icon-img" src="assets/icons/mantenimientos.png?v=3"/></span>
 <span data-design-text-token="body-md">Mantenimientos</span>
 </span>
 <span id="badge-maint-count" class="hidden inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full bg-amber-400 text-emerald-950 font-bold tabular-nums" data-component-id="badge-numeric-warning" data-component-type="badge" data-component-variant="warning" role="status">
@@ -368,7 +423,7 @@
 </a>
 <a class="sidebar-nav-link justify-between" href="#documentacion">
 <span class="flex items-center gap-[11px]">
-<i aria-hidden="true" class="ti ti-file-certificate text-[20px]"></i>
+<span class="mc-nav-icon-box"><img alt="" aria-hidden="true" class="w-full h-full mc-icon-img" src="assets/icons/documentacion.png?v=3"/></span>
 <span data-design-text-token="body-md">Documentación</span>
 </span>
 <span id="badge-doc-count" class="hidden inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full bg-rose-500 text-white font-bold tabular-nums" data-component-id="badge-numeric" data-component-type="badge" data-component-variant="numeric" role="status">
@@ -376,12 +431,12 @@
 </span>
 </a>
 <a class="sidebar-nav-link" href="#gastos">
-<i aria-hidden="true" class="ti ti-wallet text-[20px]"></i>
+<span class="mc-nav-icon-box"><img alt="" aria-hidden="true" class="w-full h-full mc-icon-img" src="assets/icons/gastos.png?v=3"/></span>
 <span data-design-text-token="body-md">Gastos y Cuentas</span>
 </a>
 
 <a class="sidebar-nav-cta" href="#form-motocarro">
-<i aria-hidden="true" class="ti ti-circle-plus text-[20px]"></i>
+<span class="mc-nav-icon-box"><img alt="" aria-hidden="true" class="w-full h-full mc-icon-img" src="assets/icons/comprar.png?v=3"/></span>
 <span>Registrar Motocarro</span>
 </a>
 </nav>
@@ -402,7 +457,7 @@
 </div>
 <div class="flex items-center gap-0.5">
 <button id="btn-sidebar-security" class="p-1.5 rounded-lg text-emerald-200/75 hover:text-white hover:bg-white/10 transition-colors" title="Seguridad, Usuarios y Auditoría" type="button">
-<i class="ti ti-shield-lock text-[18px]"></i>
+<img alt="" aria-hidden="true" class="w-5 h-5 mc-icon-img" src="assets/icons/seguridad.png?v=3"/>
 </button>
 <button id="btn-sidebar-logout" class="p-1.5 rounded-lg text-emerald-200/75 hover:text-rose-300 hover:bg-white/10 transition-colors" title="Cerrar sesión" type="button">
 <i class="ti ti-logout text-[18px]"></i>
@@ -427,6 +482,7 @@
 <div class="flex items-center gap-2.5">
 <!-- Firebase Status Pill -->
 <div class="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-light-surface-container text-light-on-surface-variant text-xs font-label font-medium cursor-pointer hover:bg-light-surface-container-high transition-colors border border-light-outline-variant/60" id="firebase-status-badge" role="button" title="Haz clic para configurar Firebase">
+<img alt="" aria-hidden="true" class="w-5 h-5 mc-icon-img" src="assets/icons/firebase.png?v=3"/>
 <span class="w-2 h-2 rounded-full bg-light-outline" id="firebase-status-dot"></span>
 <span id="firebase-status-text">Modo Local (Listo para Firebase)</span>
 </div>
@@ -435,8 +491,8 @@
 <div class="w-6 h-6 rounded-full bg-light-primary text-white flex items-center justify-center text-[11px] font-bold shrink-0" id="header-user-avatar">--</div>
 <span class="font-label text-[12.5px] text-light-on-surface font-semibold truncate max-w-[120px]" id="header-user-name">Usuario</span>
 <span class="w-px h-4 bg-light-outline-variant"></span>
-<button id="btn-open-security-modal" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-lg text-light-on-surface-variant hover:text-light-primary hover:bg-light-secondary-container/60 text-[12px] font-label font-medium transition-colors" title="Usuarios, Seguridad y Turnos" type="button">
-<i class="ti ti-shield-check text-[15px]"></i>
+<button id="btn-open-security-modal" class="inline-flex items-center gap-1.5 px-1.5 py-0.5 rounded-lg text-light-on-surface-variant hover:text-light-primary hover:bg-light-secondary-container/60 text-[12px] font-label font-medium transition-colors" title="Usuarios, Seguridad y Turnos" type="button">
+<img alt="" aria-hidden="true" class="w-4 h-4 mc-icon-img" src="assets/icons/seguridad.png?v=3"/>
 <span class="hidden md:inline">Seguridad</span>
 </button>
 <button id="btn-header-logout" class="p-1 rounded-lg text-light-on-surface-variant hover:text-light-error hover:bg-rose-50 transition-colors" title="Cerrar sesión" type="button">
@@ -444,7 +500,7 @@
 </button>
 </div>
 <!-- Quick Action Buttons -->
-<button class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-light-primary text-light-on-primary font-label text-[13px] font-semibold hover:bg-light-primary-container transition-all" id="global-new-tx-btn" type="button"><i aria-hidden="true" class="ti ti-cash text-[18px]" id="global-btn-icon"></i><span class="hidden sm:inline" id="global-btn-text">Registrar Recaudo / Tarifa</span></button>
+<button class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-light-primary text-light-on-primary font-label text-[13px] font-semibold hover:bg-light-primary-container transition-all" id="global-new-tx-btn" type="button"><span class="w-6 h-6 rounded-md bg-white/95 p-0.5 inline-flex items-center justify-center shrink-0"><img alt="" aria-hidden="true" class="w-full h-full mc-icon-img" id="global-btn-icon" src="assets/icons/recaudo.png?v=3"/></span><span class="hidden sm:inline" id="global-btn-text">Registrar Recaudo / Tarifa</span></button>
 </div>
 </header>
 <!-- Views Container -->
@@ -486,7 +542,7 @@
 <section aria-label="Filtros del dashboard" class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-md">
 <div class="flex flex-wrap items-center justify-between gap-gutter-md pb-gutter-xs border-b border-light-outline-variant/60">
 <div class="flex items-center gap-2">
-<i class="ti ti-adjustments-horizontal text-[20px] text-light-primary"></i>
+<img alt="" aria-hidden="true" class="w-6 h-6 mc-icon-img" src="assets/icons/filtros.png?v=3"/>
 <span class="font-label text-label-md font-bold text-light-on-surface">Filtros del Dashboard:</span>
 </div>
 <div class="flex flex-wrap items-center gap-gutter-sm">
@@ -546,7 +602,7 @@ Limpiar
 <article class="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col justify-between gap-gutter-sm" data-component-id="card-outlined" data-component-type="card" data-component-variant="outlined">
 <header class="flex items-center justify-between gap-gutter-sm">
 <span class="font-label text-label-md text-light-on-surface-variant" data-design-text-token="label-md">Ingresos totales</span>
-<i aria-hidden="true" class="ti ti-trending-up text-[20px] text-success"></i>
+<span class="mc-kpi-icon-box"><img alt="" aria-hidden="true" class="w-full h-full mc-icon-img" src="assets/icons/recaudo.png?v=3"/></span>
 </header>
 <div class="flex items-center justify-between gap-gutter-sm flex-wrap">
 <p class="font-headline text-headline-md text-light-on-surface tabular-nums" data-design-text-token="headline-md" id="kpi-income">$ 0</p>
@@ -557,7 +613,7 @@ Limpiar
 <article class="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col justify-between gap-gutter-sm" data-component-id="card-outlined" data-component-type="card" data-component-variant="outlined">
 <header class="flex items-center justify-between gap-gutter-sm">
 <span class="font-label text-label-md text-light-on-surface-variant" data-design-text-token="label-md">Gastos totales</span>
-<i aria-hidden="true" class="ti ti-trending-down text-[20px] text-light-error"></i>
+<span class="mc-kpi-icon-box is-rose"><img alt="" aria-hidden="true" class="w-full h-full mc-icon-img" src="assets/icons/gastos.png?v=3"/></span>
 </header>
 <div class="flex items-center justify-between gap-gutter-sm flex-wrap">
 <p class="font-headline text-headline-md text-light-on-surface tabular-nums" data-design-text-token="headline-md" id="kpi-expense">$ 0</p>
@@ -568,7 +624,7 @@ Limpiar
 <article class="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col justify-between gap-gutter-sm" data-component-id="card-outlined" data-component-type="card" data-component-variant="outlined">
 <header class="flex items-center justify-between gap-gutter-sm">
 <span class="font-label text-label-md text-light-on-surface-variant" data-design-text-token="label-md">Balance neto</span>
-<i aria-hidden="true" class="ti ti-wallet text-[20px] text-light-primary"></i>
+<span class="mc-kpi-icon-box"><img alt="" aria-hidden="true" class="w-full h-full mc-icon-img" src="assets/icons/cuentas.png?v=3"/></span>
 </header>
 <div class="flex items-center justify-between gap-gutter-sm flex-wrap">
 <p class="font-headline text-headline-md text-light-primary tabular-nums" data-design-text-token="headline-md" id="kpi-balance">$ 0</p>
@@ -579,7 +635,7 @@ Limpiar
 <article class="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col justify-between gap-gutter-sm" data-component-id="card-outlined" data-component-type="card" data-component-variant="outlined">
 <header class="flex items-center justify-between gap-gutter-sm">
 <span class="font-label text-label-md text-light-on-surface-variant" data-design-text-token="label-md">Flota y tarifa base</span>
-<i aria-hidden="true" class="ti ti-motorbike text-[20px] text-light-primary"></i>
+<span class="mc-kpi-icon-box"><img alt="" aria-hidden="true" class="w-full h-full mc-icon-img" src="assets/icons/flota.png?v=3"/></span>
 </header>
 <div class="flex items-center justify-between gap-gutter-sm flex-wrap">
 <p class="font-headline text-headline-md text-light-on-surface tabular-nums" data-design-text-token="headline-md" id="kpi-fleet-count">0 / 0</p>
@@ -621,7 +677,7 @@ Limpiar
 <h2 class="font-headline text-headline-sm text-light-on-surface" data-design-text-token="headline-sm">Cuentas de dinero</h2>
 <p class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Saldos donde ingresa o sale dinero</p>
 </div>
-<i aria-hidden="true" class="ti ti-building-bank text-[20px] text-light-primary"></i>
+<span class="mc-kpi-icon-box"><img alt="" aria-hidden="true" class="w-full h-full mc-icon-img" src="assets/icons/cuentas.png?v=3"/></span>
 </header>
 <div class="flex flex-col gap-2" id="dashboard-accounts-container">
 <!-- Populated dynamically by JS -->
@@ -752,7 +808,7 @@ Limpiar
 <article class="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col justify-between gap-gutter-sm" data-component-id="card-outlined" data-component-type="card" data-component-variant="outlined">
 <header class="flex items-center justify-between gap-gutter-sm">
 <span class="font-label text-label-md text-light-on-surface-variant" data-design-text-token="label-md">Total motocarros</span>
-<i aria-hidden="true" class="ti ti-motorbike text-[20px] text-light-primary"></i>
+<span class="mc-kpi-icon-box"><img alt="" aria-hidden="true" class="w-full h-full mc-icon-img" src="assets/icons/flota.png?v=3"/></span>
 </header>
 <div class="flex items-center justify-between gap-gutter-sm flex-wrap">
 <p class="font-headline text-headline-md text-light-on-surface tabular-nums" data-design-text-token="headline-md" id="fleet-kpi-total">0</p>
@@ -763,7 +819,7 @@ Limpiar
 <article class="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col justify-between gap-gutter-sm" data-component-id="card-outlined" data-component-type="card" data-component-variant="outlined">
 <header class="flex items-center justify-between gap-gutter-sm">
 <span class="font-label text-label-md text-light-on-surface-variant" data-design-text-token="label-md">Conductores activos</span>
-<i aria-hidden="true" class="ti ti-id-badge-2 text-[20px] text-light-primary"></i>
+<span class="mc-kpi-icon-box"><img alt="" aria-hidden="true" class="w-full h-full mc-icon-img" src="assets/icons/seguridad.png?v=3"/></span>
 </header>
 <div class="flex items-center justify-between gap-gutter-sm flex-wrap">
 <p class="font-headline text-headline-md text-light-on-surface tabular-nums" data-design-text-token="headline-md" id="fleet-kpi-drivers">0</p>
@@ -774,7 +830,7 @@ Limpiar
 <article class="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col justify-between gap-gutter-sm" data-component-id="card-outlined" data-component-type="card" data-component-variant="outlined">
 <header class="flex items-center justify-between gap-gutter-sm">
 <span class="font-label text-label-md text-light-on-surface-variant" data-design-text-token="label-md">Tarifa diaria base</span>
-<i aria-hidden="true" class="ti ti-cash text-[20px] text-success"></i>
+<span class="mc-kpi-icon-box"><img alt="" aria-hidden="true" class="w-full h-full mc-icon-img" src="assets/icons/tarifas.png?v=3"/></span>
 </header>
 <div class="flex items-center justify-between gap-gutter-sm flex-wrap">
 <p class="font-headline text-headline-md text-light-on-surface tabular-nums" data-design-text-token="headline-md" id="fleet-kpi-rate">$ 0</p>
@@ -785,7 +841,7 @@ Limpiar
 <article class="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col justify-between gap-gutter-sm" data-component-id="card-outlined" data-component-type="card" data-component-variant="outlined">
 <header class="flex items-center justify-between gap-gutter-sm">
 <span class="font-label text-label-md text-light-on-surface-variant" data-design-text-token="label-md">Unidades al día</span>
-<i aria-hidden="true" class="ti ti-circle-check text-[20px] text-success"></i>
+<span class="mc-kpi-icon-box"><img alt="" aria-hidden="true" class="w-full h-full mc-icon-img" src="assets/icons/documentacion.png?v=3"/></span>
 </header>
 <div class="flex items-center justify-between gap-gutter-sm flex-wrap">
 <p class="font-headline text-headline-md text-light-on-surface tabular-nums" data-design-text-token="headline-md" id="fleet-kpi-active">0 / 0</p>
@@ -795,24 +851,24 @@ Limpiar
 </article>
 </section>
 <div class="flex flex-wrap items-center justify-between gap-gutter-md p-gutter-md bg-light-surface-container-lowest border border-light-outline-variant rounded-md shadow-xs">
-<div class="flex items-center gap-gutter-sm">
-<i class="ti ti-motorbike text-[24px] text-light-primary"></i>
+<div class="flex items-center gap-3">
+<span class="mc-kpi-icon-box"><img alt="" aria-hidden="true" class="w-full h-full mc-icon-img" src="assets/icons/flota.png?v=3"/></span>
 <div>
 <h2 class="font-headline text-headline-sm text-light-on-surface">Gestión Operativa de Unidades</h2>
 <p class="font-body text-body-sm text-light-on-surface-variant">Alta de motocarros, conductores con cédula, compras de flota y ventas</p>
 </div>
 </div>
 <div class="flex flex-wrap items-center gap-2">
-<button class="inline-flex items-center gap-1.5 px-4 py-2 rounded bg-light-primary text-light-on-primary font-label text-label-md hover:bg-light-primary-container shadow-xs transition-colors" id="btn-goto-add-motocarro" type="button">
-<i class="ti ti-circle-plus text-[18px]"></i>
+<button class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-light-primary text-light-on-primary font-label text-label-md hover:bg-light-primary-container shadow-xs transition-colors" id="btn-goto-add-motocarro" type="button">
+<span class="w-5 h-5 rounded bg-white/95 p-0.5 inline-flex items-center justify-center"><img alt="" aria-hidden="true" class="w-full h-full mc-icon-img" src="assets/icons/flota.png?v=3"/></span>
 <span>Registrar Nuevo Motocarro</span>
 </button>
-<button class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded border border-light-outline-variant bg-light-surface text-light-on-surface hover:bg-light-surface-container font-label text-label-md transition-colors" id="btn-open-buy-modal" type="button">
-<i class="ti ti-shopping-cart text-[18px] text-success"></i>
+<button class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-light-outline-variant bg-white text-light-on-surface hover:bg-light-surface-container-low font-label text-label-md transition-colors" id="btn-open-buy-modal" type="button">
+<img alt="" aria-hidden="true" class="w-5 h-5 mc-icon-img" src="assets/icons/comprar.png?v=3"/>
 <span>Comprar Motocarro</span>
 </button>
-<button class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded border border-light-outline-variant bg-light-surface text-light-on-surface hover:bg-light-surface-container font-label text-label-md transition-colors" id="btn-open-sell-modal" type="button">
-<i class="ti ti-tag text-[18px] text-warning"></i>
+<button class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-light-outline-variant bg-white text-light-on-surface hover:bg-light-surface-container-low font-label text-label-md transition-colors" id="btn-open-sell-modal" type="button">
+<img alt="" aria-hidden="true" class="w-5 h-5 mc-icon-img" src="assets/icons/vender.png?v=3"/>
 <span>Vender Motocarro</span>
 </button>
 </div>
@@ -896,7 +952,7 @@ Limpiar
 <article class="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col justify-between gap-gutter-sm" data-component-id="card-outlined" data-component-type="card" data-component-variant="outlined">
 <header class="flex items-center justify-between gap-gutter-sm">
 <span class="font-label text-label-md text-light-on-surface-variant" data-design-text-token="label-md">Tarifa base diaria</span>
-<i aria-hidden="true" class="ti ti-cash text-[20px] text-light-primary"></i>
+<span class="mc-kpi-icon-box"><img alt="" aria-hidden="true" class="w-full h-full mc-icon-img" src="assets/icons/tarifas.png?v=3"/></span>
 </header>
 <div class="flex items-center justify-between gap-gutter-sm flex-wrap">
 <p class="font-headline text-headline-md text-light-on-surface tabular-nums" data-design-text-token="headline-md" id="kpi-tarifas-base-rate">$ 0</p>
@@ -907,7 +963,7 @@ Limpiar
 <article class="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col justify-between gap-gutter-sm" data-component-id="card-outlined" data-component-type="card" data-component-variant="outlined">
 <header class="flex items-center justify-between gap-gutter-sm">
 <span class="font-label text-label-md text-light-on-surface-variant" data-design-text-token="label-md">Recaudo tarifas (Mes)</span>
-<i aria-hidden="true" class="ti ti-trending-up text-[20px] text-success"></i>
+<span class="mc-kpi-icon-box"><img alt="" aria-hidden="true" class="w-full h-full mc-icon-img" src="assets/icons/recaudo.png?v=3"/></span>
 </header>
 <div class="flex items-center justify-between gap-gutter-sm flex-wrap">
 <p class="font-headline text-headline-md text-light-on-surface tabular-nums" data-design-text-token="headline-md" id="kpi-tarifas-income">$ 0</p>
@@ -918,7 +974,7 @@ Limpiar
 <article class="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col justify-between gap-gutter-sm" data-component-id="card-outlined" data-component-type="card" data-component-variant="outlined">
 <header class="flex items-center justify-between gap-gutter-sm">
 <span class="font-label text-label-md text-light-on-surface-variant" data-design-text-token="label-md">Gastos del mes</span>
-<i aria-hidden="true" class="ti ti-receipt-2 text-[20px] text-light-error"></i>
+<span class="mc-kpi-icon-box is-rose"><img alt="" aria-hidden="true" class="w-full h-full mc-icon-img" src="assets/icons/gastos.png?v=3"/></span>
 </header>
 <div class="flex items-center justify-between gap-gutter-sm flex-wrap">
 <p class="font-headline text-headline-md text-light-on-surface tabular-nums" data-design-text-token="headline-md" id="kpi-tarifas-expense">$ 0</p>
@@ -929,7 +985,7 @@ Limpiar
 <article class="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col justify-between gap-gutter-sm" data-component-id="card-outlined" data-component-type="card" data-component-variant="outlined">
 <header class="flex items-center justify-between gap-gutter-sm">
 <span class="font-label text-label-md text-light-on-surface-variant" data-design-text-token="label-md">Saldo en cuentas</span>
-<i aria-hidden="true" class="ti ti-wallet text-[20px] text-light-primary"></i>
+<span class="mc-kpi-icon-box"><img alt="" aria-hidden="true" class="w-full h-full mc-icon-img" src="assets/icons/cuentas.png?v=3"/></span>
 </header>
 <div class="flex items-center justify-between gap-gutter-sm flex-wrap">
 <p class="font-headline text-headline-md text-light-primary tabular-nums" data-design-text-token="headline-md" id="kpi-tarifas-balance">$ 0</p>
@@ -1076,7 +1132,7 @@ Limpiar
 <article class="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col justify-between gap-gutter-sm" data-component-id="card-outlined" data-component-type="card" data-component-variant="outlined">
 <header class="flex items-center justify-between gap-gutter-sm">
 <span class="font-label text-label-md text-light-on-surface-variant" data-design-text-token="label-md">Preventivos próximos</span>
-<i aria-hidden="true" class="ti ti-calendar-time text-[20px] text-warning"></i>
+<span class="mc-kpi-icon-box is-amber"><img alt="" aria-hidden="true" class="w-full h-full mc-icon-img" src="assets/icons/mantenimientos.png?v=3"/></span>
 </header>
 <div class="flex items-center justify-between gap-gutter-sm flex-wrap">
 <p class="font-headline text-headline-md text-light-on-surface tabular-nums" data-design-text-token="headline-md" id="kpi-maint-prev-count">0</p>
@@ -1087,7 +1143,7 @@ Limpiar
 <article class="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col justify-between gap-gutter-sm" data-component-id="card-outlined" data-component-type="card" data-component-variant="outlined">
 <header class="flex items-center justify-between gap-gutter-sm">
 <span class="font-label text-label-md text-light-on-surface-variant" data-design-text-token="label-md">Correctivos en taller</span>
-<i aria-hidden="true" class="ti ti-settings-cog text-[20px] text-light-tertiary"></i>
+<span class="mc-kpi-icon-box is-amber"><img alt="" aria-hidden="true" class="w-full h-full mc-icon-img" src="assets/icons/motor.png?v=3"/></span>
 </header>
 <div class="flex items-center justify-between gap-gutter-sm flex-wrap">
 <p class="font-headline text-headline-md text-light-on-surface tabular-nums" data-design-text-token="headline-md" id="kpi-maint-corr-count">0</p>
@@ -1098,7 +1154,7 @@ Limpiar
 <article class="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col justify-between gap-gutter-sm" data-component-id="card-outlined" data-component-type="card" data-component-variant="outlined">
 <header class="flex items-center justify-between gap-gutter-sm">
 <span class="font-label text-label-md text-light-on-surface-variant" data-design-text-token="label-md">Gasto taller (Mes)</span>
-<i aria-hidden="true" class="ti ti-cash text-[20px] text-light-primary"></i>
+<span class="mc-kpi-icon-box"><img alt="" aria-hidden="true" class="w-full h-full mc-icon-img" src="assets/icons/gastos.png?v=3"/></span>
 </header>
 <div class="flex items-center justify-between gap-gutter-sm flex-wrap">
 <p class="font-headline text-headline-md text-light-on-surface tabular-nums" data-design-text-token="headline-md" id="kpi-maint-expense">$ 0</p>
@@ -1109,7 +1165,7 @@ Limpiar
 <article class="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col justify-between gap-gutter-sm" data-component-id="card-outlined" data-component-type="card" data-component-variant="outlined">
 <header class="flex items-center justify-between gap-gutter-sm">
 <span class="font-label text-label-md text-light-on-surface-variant" data-design-text-token="label-md">Repuestos en stock</span>
-<i aria-hidden="true" class="ti ti-packages text-[20px] text-light-primary"></i>
+<span class="mc-kpi-icon-box"><img alt="" aria-hidden="true" class="w-full h-full mc-icon-img" src="assets/icons/repuestos.png?v=3"/></span>
 </header>
 <div class="flex items-center justify-between gap-gutter-sm flex-wrap">
 <p class="font-headline text-headline-md text-light-on-surface tabular-nums" data-design-text-token="headline-md" id="kpi-stock-items">0 ítems</p>
@@ -1121,12 +1177,12 @@ Limpiar
 <!-- Primary Module Tabs: Órdenes de Mantenimiento vs Inventario de Repuestos -->
 <section aria-label="Navegación de sección" class="flex flex-wrap items-center justify-between gap-gutter-md border-b border-light-outline-variant pb-gutter-sm">
 <div aria-label="Vistas de mantenimiento" class="flex items-center gap-gutter-xs" role="tablist">
-<button aria-controls="panel-orders" aria-selected="true" class="main-tab inline-flex items-center gap-gutter-xs px-gutter-md py-2 rounded bg-light-secondary-container text-light-on-secondary-container font-label text-label-lg transition-colors duration-state-change" data-main-tab="orders" id="tab-maint-orders" role="tab" type="button">
-<i aria-hidden="true" class="ti ti-tools text-[18px]"></i>
+<button aria-controls="panel-orders" aria-selected="true" class="main-tab inline-flex items-center gap-2 px-gutter-md py-2 rounded-xl bg-light-secondary-container text-light-on-secondary-container font-label text-label-lg transition-colors duration-state-change" data-main-tab="orders" id="tab-maint-orders" role="tab" type="button">
+<img alt="" aria-hidden="true" class="w-5 h-5 mc-icon-img" src="assets/icons/mantenimientos.png?v=3"/>
 <span>Mantenimientos (Preventivo / Correctivo)</span>
 </button>
-<button aria-controls="panel-inventory" aria-selected="false" class="main-tab inline-flex items-center gap-gutter-xs px-gutter-md py-2 rounded bg-light-surface-container-low text-light-on-surface-variant hover:bg-light-surface-container font-label text-label-lg transition-colors duration-state-change" data-main-tab="inventory" id="tab-maint-inventory" role="tab" type="button">
-<i aria-hidden="true" class="ti ti-packages text-[18px]"></i>
+<button aria-controls="panel-inventory" aria-selected="false" class="main-tab inline-flex items-center gap-2 px-gutter-md py-2 rounded-xl bg-light-surface-container-low text-light-on-surface-variant hover:bg-light-surface-container font-label text-label-lg transition-colors duration-state-change" data-main-tab="inventory" id="tab-maint-inventory" role="tab" type="button">
+<img alt="" aria-hidden="true" class="w-5 h-5 mc-icon-img" src="assets/icons/repuestos.png?v=3"/>
 <span>Repuestos en Stock</span>
 <span class="hidden inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full bg-warning-container text-on-warning-container font-label text-label-sm tabular-nums" id="badge-stock-low-tab">0</span>
 </button>
@@ -1155,16 +1211,16 @@ Limpiar
 </div>
 
 <div class="flex flex-wrap items-center gap-2">
-<a class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded bg-light-primary text-light-on-primary font-label text-label-md hover:bg-light-primary-container shadow-xs transition-colors" href="#form-mantenimiento">
-<i class="ti ti-tool text-[18px]"></i>
+<a class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-light-primary text-light-on-primary font-label text-label-md hover:bg-light-primary-container shadow-xs transition-colors" href="#form-mantenimiento">
+<span class="w-5 h-5 rounded bg-white/95 p-0.5 inline-flex items-center justify-center"><img alt="" aria-hidden="true" class="w-full h-full mc-icon-img" src="assets/icons/mantenimientos.png?v=3"/></span>
 <span>Registrar Mantenimiento</span>
 </a>
-<button class="inline-flex items-center gap-1.5 px-3 py-2 rounded border border-light-outline-variant bg-light-surface text-light-on-surface hover:bg-light-surface-container font-label text-label-md transition-colors" id="btn-open-intervals-config" type="button">
-<i class="ti ti-adjustments-horizontal text-[18px] text-light-primary"></i>
+<button class="inline-flex items-center gap-2 px-3 py-2 rounded-xl border border-light-outline-variant bg-white text-light-on-surface hover:bg-light-surface-container-low font-label text-label-md transition-colors" id="btn-open-intervals-config" type="button">
+<img alt="" aria-hidden="true" class="w-5 h-5 mc-icon-img" src="assets/icons/filtros.png?v=3"/>
 <span>Configurar Tiempos (Días / Km)</span>
 </button>
-<button class="inline-flex items-center gap-1.5 px-3 py-2 rounded border border-light-outline-variant bg-light-surface text-light-on-surface hover:bg-light-surface-container font-label text-label-md transition-colors" id="btn-open-new-maint-type" type="button">
-<i class="ti ti-file-plus text-[18px] text-light-primary"></i>
+<button class="inline-flex items-center gap-2 px-3 py-2 rounded-xl border border-light-outline-variant bg-white text-light-on-surface hover:bg-light-surface-container-low font-label text-label-md transition-colors" id="btn-open-new-maint-type" type="button">
+<img alt="" aria-hidden="true" class="w-5 h-5 mc-icon-img" src="assets/icons/motor.png?v=3"/>
 <span>Nuevo Tipo de Servicio</span>
 </button>
 </div>
@@ -1350,7 +1406,7 @@ Limpiar
 <article class="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col justify-between gap-gutter-sm" data-component-id="card-outlined" data-component-type="card" data-component-variant="outlined">
 <header class="flex items-center justify-between gap-gutter-sm">
 <span class="font-label text-label-md text-light-on-surface-variant" data-design-text-token="label-md">Documentos vigentes</span>
-<i aria-hidden="true" class="ti ti-shield-check text-[20px] text-success"></i>
+<span class="mc-kpi-icon-box"><img alt="" aria-hidden="true" class="w-full h-full mc-icon-img" src="assets/icons/documentacion.png?v=3"/></span>
 </header>
 <div class="flex items-center justify-between gap-gutter-sm flex-wrap">
 <p class="font-headline text-headline-md text-light-on-surface tabular-nums" data-design-text-token="headline-md" id="kpi-doc-valid-count">0 / 0</p>
@@ -1361,7 +1417,7 @@ Limpiar
 <article class="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col justify-between gap-gutter-sm" data-component-id="card-outlined" data-component-type="card" data-component-variant="outlined">
 <header class="flex items-center justify-between gap-gutter-sm">
 <span class="font-label text-label-md text-light-on-surface-variant" data-design-text-token="label-md">Próximos a vencer</span>
-<i aria-hidden="true" class="ti ti-clock text-[20px] text-warning"></i>
+<span class="mc-kpi-icon-box is-amber"><img alt="" aria-hidden="true" class="w-full h-full mc-icon-img" src="assets/icons/alertas.png?v=3"/></span>
 </header>
 <div class="flex items-center justify-between gap-gutter-sm flex-wrap">
 <p class="font-headline text-headline-md text-light-on-surface tabular-nums" data-design-text-token="headline-md" id="kpi-doc-expiring-count">0</p>
@@ -1372,7 +1428,7 @@ Limpiar
 <article class="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col justify-between gap-gutter-sm" data-component-id="card-outlined" data-component-type="card" data-component-variant="outlined">
 <header class="flex items-center justify-between gap-gutter-sm">
 <span class="font-label text-label-md text-light-on-surface-variant" data-design-text-token="label-md">Vencidos</span>
-<i aria-hidden="true" class="ti ti-shield-x text-[20px] text-light-error"></i>
+<span class="mc-kpi-icon-box is-rose"><img alt="" aria-hidden="true" class="w-full h-full mc-icon-img" src="assets/icons/seguridad.png?v=3"/></span>
 </header>
 <div class="flex items-center justify-between gap-gutter-sm flex-wrap">
 <p class="font-headline text-headline-md text-light-on-surface tabular-nums" data-design-text-token="headline-md" id="kpi-doc-expired-count">0</p>
@@ -1383,7 +1439,7 @@ Limpiar
 <article class="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col justify-between gap-gutter-sm" data-component-id="card-outlined" data-component-type="card" data-component-variant="outlined">
 <header class="flex items-center justify-between gap-gutter-sm">
 <span class="font-label text-label-md text-light-on-surface-variant" data-design-text-token="label-md">Inversión anual</span>
-<i aria-hidden="true" class="ti ti-cash text-[20px] text-light-primary"></i>
+<span class="mc-kpi-icon-box"><img alt="" aria-hidden="true" class="w-full h-full mc-icon-img" src="assets/icons/tarifas.png?v=3"/></span>
 </header>
 <div class="flex items-center justify-between gap-gutter-sm flex-wrap">
 <p class="font-headline text-headline-md text-light-on-surface tabular-nums" data-design-text-token="headline-md" id="kpi-doc-investment">$ 0</p>
@@ -1421,12 +1477,12 @@ Limpiar
 <p class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm" id="doc-count-label">0 registros documentales</p>
 </div>
 <div class="flex flex-wrap items-center gap-2">
-<button class="inline-flex items-center gap-1.5 px-3 py-2 rounded border border-light-outline-variant bg-light-surface text-light-on-surface hover:bg-light-surface-container font-label text-label-md transition-colors" id="btn-open-email-alerts-modal" type="button">
-<i class="ti ti-bell-ringing text-[18px] text-light-primary"></i>
+<button class="inline-flex items-center gap-2 px-3 py-2 rounded-xl border border-light-outline-variant bg-white text-light-on-surface hover:bg-light-surface-container-low font-label text-label-md transition-colors" id="btn-open-email-alerts-modal" type="button">
+<img alt="" aria-hidden="true" class="w-5 h-5 mc-icon-img" src="assets/icons/alertas.png?v=3"/>
 <span>Configurar Alertas por Correo</span>
 </button>
-<a class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded bg-light-primary text-light-on-primary font-label text-label-md hover:bg-light-primary-container shadow-xs transition-colors" href="#form-soat">
-<i class="ti ti-file-plus text-[18px]"></i>
+<a class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-light-primary text-light-on-primary font-label text-label-md hover:bg-light-primary-container shadow-xs transition-colors" href="#form-soat">
+<span class="w-5 h-5 rounded bg-white/95 p-0.5 inline-flex items-center justify-center"><img alt="" aria-hidden="true" class="w-full h-full mc-icon-img" src="assets/icons/documentacion.png?v=3"/></span>
 <span>Registrar SOAT / Tecno / Impuesto</span>
 </a>
 </div>
@@ -1476,16 +1532,16 @@ Limpiar
 <p class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Saldo disponible, ingresos y salidas por cuenta</p>
 </div>
 <div class="flex flex-wrap items-center gap-2">
-<button class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded bg-light-secondary-container text-light-on-secondary-container font-label text-label-md hover:bg-light-surface-variant transition-colors" id="btn-goto-transfer" type="button">
-<i class="ti ti-arrows-left-right text-[18px]"></i>
+<button class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-light-secondary-container text-light-on-secondary-container font-label text-label-md hover:bg-light-surface-variant transition-colors" id="btn-goto-transfer" type="button">
+<img alt="" aria-hidden="true" class="w-5 h-5 mc-icon-img" src="assets/icons/cuentas.png?v=3"/>
 <span>Transferir entre cuentas</span>
 </button>
-<a class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded bg-light-primary text-light-on-primary font-label text-label-md hover:bg-light-primary-container shadow-xs transition-colors" href="#form-movimiento">
-<i class="ti ti-circle-plus text-[18px]"></i>
+<a class="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl bg-light-primary text-light-on-primary font-label text-label-md hover:bg-light-primary-container shadow-xs transition-colors" href="#form-movimiento">
+<span class="w-5 h-5 rounded bg-white/95 p-0.5 inline-flex items-center justify-center"><img alt="" aria-hidden="true" class="w-full h-full mc-icon-img" src="assets/icons/recaudo.png?v=3"/></span>
 <span>Nuevo Movimiento de Caja</span>
 </a>
-<button class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-2 rounded bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low transition-colors duration-state-change" data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" id="open-account-modal-btn" type="button">
-<i aria-hidden="true" class="ti ti-building-bank text-[18px]"></i>
+<button class="inline-flex items-center justify-center gap-2 px-gutter-md py-2 rounded-xl bg-white text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low transition-colors duration-state-change" data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" id="open-account-modal-btn" type="button">
+<img alt="" aria-hidden="true" class="w-5 h-5 mc-icon-img" src="assets/icons/cuentas.png?v=3"/>
 <span class="font-label text-label-md" data-design-text-token="label-md">Nueva cuenta</span>
 </button>
 </div>
@@ -2721,15 +2777,15 @@ El conductor asignado es el mismo dueño / propietario del vehículo
 <div class="bg-white border border-white/20 rounded-2xl w-full max-w-md p-7 flex flex-col gap-gutter-md shadow-2xl relative overflow-hidden">
 <div class="absolute inset-x-0 top-0 h-1.5 bg-gradient-to-r from-[#0E9469] via-[#16B882] to-[#F5B82E]"></div>
 <header class="flex flex-col items-center text-center gap-2.5 pt-2">
-<div class="w-24 h-24 rounded-2xl bg-white p-2 border border-light-outline-variant shadow-md flex items-center justify-center">
-<img alt="Logo MotoControl" class="w-full h-full object-contain" src="assets/logo.png"/>
+<div class="w-36 h-36 rounded-2xl bg-white p-2.5 border border-light-outline-variant shadow-md flex items-center justify-center">
+<img alt="Logo MotoControl" class="w-full h-full object-contain" src="assets/logo.png?v=3"/>
 </div>
 <div>
-<h2 class="font-headline text-[22px] text-light-on-surface font-extrabold tracking-tight" id="auth-modal-title">MotoControl</h2>
+<h2 class="sr-only" id="auth-modal-title">MotoControl</h2>
 <p class="font-body text-body-sm text-light-on-surface-variant">Sistema de gestión operativa y financiera de flota</p>
 </div>
 <div class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-light-surface-container-low border border-light-outline-variant text-[11px] font-label text-light-primary font-semibold mt-1" id="auth-security-pill">
-<i class="ti ti-shield-check text-[14px]"></i>
+<img alt="" aria-hidden="true" class="w-4 h-4 mc-icon-img" src="assets/icons/seguridad.png?v=3"/>
 <span id="auth-security-pill-text">Acceso privado con correo y contraseña</span>
 </div>
 <div class="flex items-center gap-1 bg-light-surface-container-low p-1 rounded-lg border border-light-outline-variant w-full mt-2" id="auth-tabs-bar" role="tablist">
@@ -3744,8 +3800,8 @@ Guardar Cambios de Tiempos
 </div>
 </div>
 </div>
-<script src="firebase_manager.js"></script>
+<script src="firebase_manager.js?v=3"></script>
 <!-- Views Logic Scripts -->
-<script src="app.js"></script>
+<script src="app.js?v=3"></script>
 </body>
 </html>

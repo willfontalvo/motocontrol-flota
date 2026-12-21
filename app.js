@@ -42,7 +42,7 @@
       subtitle: 'Resumen financiero, mantenimientos y vigencia documental',
       navKey: 'dashboard',
       btnText: 'Registrar Recaudo / Tarifa',
-      btnIcon: 'ti-cash',
+      btnIcon: 'assets/icons/recaudo.png?v=3',
       btnAction: 'tarifa'
     },
     flota: {
@@ -50,7 +50,7 @@
       subtitle: 'Control de motocarros, asignación de conductores con cédula, compras y ventas',
       navKey: 'flota',
       btnText: 'Registrar Motocarro',
-      btnIcon: 'ti-circle-plus',
+      btnIcon: 'assets/icons/flota.png?v=3',
       btnAction: 'form-motocarro'
     },
     tarifas: {
@@ -58,7 +58,7 @@
       subtitle: 'Reglas de cobro diario, liquidaciones y conciliación por cuenta bancaria',
       navKey: 'tarifas',
       btnText: 'Configurar Tarifa',
-      btnIcon: 'ti-adjustments-horizontal',
+      btnIcon: 'assets/icons/tarifas.png?v=3',
       btnAction: 'form-tarifa'
     },
     mantenimientos: {
@@ -66,7 +66,7 @@
       subtitle: 'Órdenes preventivas, correctivas, agenda de taller y stock de repuestos',
       navKey: 'mantenimientos',
       btnText: 'Registrar Mantenimiento',
-      btnIcon: 'ti-tool',
+      btnIcon: 'assets/icons/mantenimientos.png?v=3',
       btnAction: 'form-mantenimiento'
     },
     documentacion: {
@@ -74,7 +74,7 @@
       subtitle: 'Vigencia de SOAT, Tecnomecánica CDA y licencias de conducción con cédulas',
       navKey: 'documentacion',
       btnText: 'Registrar SOAT / Tecno',
-      btnIcon: 'ti-file-plus',
+      btnIcon: 'assets/icons/documentacion.png?v=3',
       btnAction: 'form-soat'
     },
     gastos: {
@@ -82,7 +82,7 @@
       subtitle: 'Libro diario, conciliación de cuentas y egresos operativos',
       navKey: 'gastos',
       btnText: 'Registrar Gasto',
-      btnIcon: 'ti-plus',
+      btnIcon: 'assets/icons/recaudo.png?v=3',
       btnAction: 'form-movimiento'
     },
     'form-motocarro': {
@@ -90,7 +90,7 @@
       subtitle: 'Alta de nueva unidad en la flota con color (Azul / Salmón), placa y conductor',
       navKey: 'flota',
       btnText: 'Ver Flota Completa',
-      btnIcon: 'ti-motorbike',
+      btnIcon: 'assets/icons/flota.png?v=3',
       btnAction: 'flota'
     },
     'form-tarifa': {
@@ -98,7 +98,7 @@
       subtitle: 'Esquema de liquidación diaria ordinaria y dominical (Turno intercalado)',
       navKey: 'tarifas',
       btnText: 'Ver Lista de Tarifas',
-      btnIcon: 'ti-cash',
+      btnIcon: 'assets/icons/tarifas.png?v=3',
       btnAction: 'tarifas'
     },
     'form-mantenimiento': {
@@ -106,7 +106,7 @@
       subtitle: 'Creación de orden de trabajo, repuestos utilizados y cargo a cuenta',
       navKey: 'mantenimientos',
       btnText: 'Ver Agenda de Taller',
-      btnIcon: 'ti-tool',
+      btnIcon: 'assets/icons/mantenimientos.png?v=3',
       btnAction: 'mantenimientos'
     },
     'form-soat': {
@@ -114,7 +114,7 @@
       subtitle: 'Renovación de pólizas, certificados CDA y alertas de vencimiento',
       navKey: 'documentacion',
       btnText: 'Ver Documentación',
-      btnIcon: 'ti-file-certificate',
+      btnIcon: 'assets/icons/documentacion.png?v=3',
       btnAction: 'documentacion'
     },
     'form-movimiento': {
@@ -122,7 +122,7 @@
       subtitle: 'Entrada o salida de dinero asociada a motocarro, repuesto o administración',
       navKey: 'gastos',
       btnText: 'Ver Libro de Gastos',
-      btnIcon: 'ti-receipt-2',
+      btnIcon: 'assets/icons/gastos.png?v=3',
       btnAction: 'gastos'
     }
   };
@@ -157,8 +157,12 @@
 
     if (!btn) return;
     if (iconEl) {
-      iconEl.className = `ti ${meta.btnIcon || 'ti-plus'} text-[18px]`;
-      iconEl.textContent = '';
+      if (iconEl.tagName === 'IMG') {
+        iconEl.src = meta.btnIcon || 'assets/icons/recaudo.png?v=3';
+      } else {
+        iconEl.className = `ti ${meta.btnIcon || 'ti-plus'} text-[18px]`;
+        iconEl.textContent = '';
+      }
     }
     if (textEl) textEl.textContent = meta.btnText;
     btn.dataset.action = meta.btnAction;
@@ -2715,12 +2719,12 @@
             <td class="px-gutter-md py-3.5">${statusBadge}</td>
             <td class="px-gutter-md py-3.5 text-right whitespace-nowrap">
               ${!isSold ? `
-              <button type="button" class="reassign-btn inline-flex items-center gap-1 px-2.5 py-1 rounded text-light-primary hover:bg-light-primary/10 font-label text-label-sm font-semibold" data-plate="${v.plate}" data-driver="${v.driver === 'Sin conductor' ? '' : v.driver}" data-cedula="${v.cedula || ''}" data-color="${vColor}">
-                <i class="ti ti-pencil text-[16px]"></i>
+              <button type="button" class="reassign-btn inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-light-primary hover:bg-light-primary/10 font-label text-label-sm font-semibold" data-plate="${v.plate}" data-driver="${v.driver === 'Sin conductor' ? '' : v.driver}" data-cedula="${v.cedula || ''}" data-color="${vColor}">
+                <img src="assets/icons/editar.png?v=3" alt="" aria-hidden="true" class="w-4 h-4 mc-icon-img"/>
                 <span>Editar</span>
               </button>
-              <button type="button" class="delete-vehicle-btn inline-flex items-center gap-1 px-2.5 py-1 rounded text-red-600 hover:bg-red-50 font-label text-label-sm font-semibold ml-1" data-plate="${v.plate}">
-                <i class="ti ti-trash text-[16px]"></i>
+              <button type="button" class="delete-vehicle-btn inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-red-600 hover:bg-red-50 font-label text-label-sm font-semibold ml-1" data-plate="${v.plate}">
+                <img src="assets/icons/eliminar.png?v=3" alt="" aria-hidden="true" class="w-4 h-4 mc-icon-img"/>
                 <span>Eliminar</span>
               </button>
               ` : `
@@ -2736,9 +2740,9 @@
         tableBody.innerHTML = `
           <tr>
             <td colspan="6" class="px-gutter-md py-12 text-center text-light-on-surface-variant font-body">
-              <div class="flex flex-col items-center justify-center gap-2">
-                <i class="ti ti-motorbike text-[48px] text-light-outline"></i>
-                <p class="font-headline text-headline-sm text-light-on-surface">No hay motocarros registrados en la flota</p>
+              <div class="flex flex-col items-center justify-center gap-2.5">
+                <img src="assets/icons/flota.png?v=3" alt="" aria-hidden="true" class="w-20 h-20 mc-icon-img"/>
+                <p class="font-headline text-headline-sm text-light-on-surface font-bold">No hay motocarros registrados en la flota</p>
                 <p class="text-sm text-light-on-surface-variant max-w-sm">Registra tu primer motocarro indicando su placa, color (Azul o Salmón) y conductor asignado.</p>
                 <a href="#form-motocarro" class="inline-flex items-center gap-1.5 px-4 py-2 rounded bg-light-primary text-light-on-primary font-label text-label-md font-bold hover:bg-light-primary-container shadow-xs mt-2">
                   <i class="ti ti-circle-plus text-[18px]"></i>
@@ -3498,8 +3502,8 @@
                   <h2 class="font-headline text-headline-sm text-light-on-surface font-bold">${escapeHtml(acc.name)}</h2>
                   <p class="font-body text-body-sm text-light-on-surface-variant">${escapeHtml(acc.description || `${acc.type} · ${acc.number || ''}`)}</p>
                 </div>
-                <span class="w-10 h-10 rounded-full bg-light-secondary-container/70 text-light-primary flex items-center justify-center shrink-0">
-                  <i aria-hidden="true" class="ti ${iconName} text-[20px]"></i>
+                <span class="w-10 h-10 rounded-xl bg-[#EEF8F4] border border-[#D5ECE3] p-1.5 flex items-center justify-center shrink-0">
+                  <img src="assets/icons/cuentas.png?v=3" alt="" aria-hidden="true" class="w-full h-full mc-icon-img"/>
                 </span>
               </header>
               <div class="flex items-baseline justify-between gap-gutter-sm">
@@ -3641,17 +3645,10 @@
           <tr>
             <td colspan="7" class="px-gutter-md py-12 text-center text-light-on-surface-variant font-body">
               <div class="flex flex-col items-center justify-center gap-2.5">
-                <svg width="64" height="64" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-                  <circle cx="32" cy="32" r="28" fill="#EBF7F2"/>
-                  <path d="M22 42L42 22" stroke="#0E9469" stroke-width="3.2" stroke-linecap="round"/>
-                  <path d="M40 18C42.5 15.5 46.5 16 48 18.5C49.5 21 48.5 24.5 46 26L43 23L45 21" stroke="#063B2C" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
-                  <path d="M20 20L44 44" stroke="#64748B" stroke-width="3" stroke-linecap="round"/>
-                  <rect x="40" y="40" width="8" height="8" rx="2" transform="rotate(-45 40 40)" fill="#F5B82E" stroke="#063B2C" stroke-width="2"/>
-                  <circle cx="20" cy="44" r="4" fill="#16B882" stroke="#063B2C" stroke-width="2"/>
-                </svg>
+                <img src="assets/icons/mantenimientos.png?v=3" alt="" aria-hidden="true" class="w-20 h-20 mc-icon-img"/>
                 <p class="font-headline text-headline-sm text-light-on-surface font-bold">No hay órdenes de mantenimiento en taller</p>
                 <p class="text-sm text-light-on-surface-variant max-w-sm">Programa órdenes preventivas (cambio de aceite, frenos) o correctivos de taller para tu flota.</p>
-                <button type="button" class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-light-primary text-light-on-primary font-label text-label-md font-semibold hover:bg-light-primary-container shadow-xs mt-2" onclick="document.getElementById('maint-modal')?.classList.remove('hidden'); document.getElementById('maint-modal')?.classList.add('flex');">
+                <button type="button" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-light-primary text-light-on-primary font-label text-label-md font-semibold hover:bg-light-primary-container shadow-xs mt-2" onclick="document.getElementById('maint-modal')?.classList.remove('hidden'); document.getElementById('maint-modal')?.classList.add('flex');">
                   <i class="ti ti-circle-plus text-[18px]"></i>
                   <span>Registrar Primer Mantenimiento</span>
                 </button>
@@ -3724,9 +3721,9 @@
         stockBody.innerHTML = `
           <tr>
             <td colspan="7" class="px-gutter-md py-12 text-center text-light-on-surface-variant font-body">
-              <div class="flex flex-col items-center justify-center gap-2">
-                <i class="ti ti-packages text-[44px] text-light-outline"></i>
-                <p class="font-headline text-headline-sm text-light-on-surface">Inventario de repuestos vacío</p>
+              <div class="flex flex-col items-center justify-center gap-2.5">
+                <img src="assets/icons/repuestos.png?v=3" alt="" aria-hidden="true" class="w-20 h-20 mc-icon-img"/>
+                <p class="font-headline text-headline-sm text-light-on-surface font-bold">Inventario de repuestos vacío</p>
                 <p class="text-sm text-light-on-surface-variant max-w-sm">Ingresa aceites, bandas, filtros o repuestos para controlar las existencias de tu flota.</p>
                 <button type="button" class="btn-open-spare-modal inline-flex items-center gap-1.5 px-4 py-2 rounded bg-light-primary text-light-on-primary font-label text-label-md font-bold hover:bg-light-primary-container shadow-xs mt-2">
                   <i class="ti ti-package-import text-[18px]"></i>
@@ -3797,13 +3794,8 @@
         usageBody.innerHTML = `
           <tr>
             <td colspan="6" class="px-gutter-md py-10 text-center text-light-on-surface-variant font-body">
-              <div class="flex flex-col items-center justify-center gap-2">
-                <svg width="56" height="56" viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-                  <circle cx="32" cy="32" r="26" fill="#F1F5F3"/>
-                  <circle cx="32" cy="32" r="11" stroke="#64748B" stroke-width="3" stroke-dasharray="4 3"/>
-                  <circle cx="32" cy="32" r="4.5" fill="#0E9469"/>
-                  <path d="M21 43L43 21" stroke="#063B2C" stroke-width="2.5" stroke-linecap="round"/>
-                </svg>
+              <div class="flex flex-col items-center justify-center gap-2.5">
+                <img src="assets/icons/motor.png?v=3" alt="" aria-hidden="true" class="w-16 h-16 mc-icon-img"/>
                 <p class="font-headline text-body-md text-light-on-surface font-semibold">Aún no se han registrado consumos de repuestos</p>
                 <p class="font-body text-body-sm text-light-outline">Selecciona un motocarro y un repuesto del inventario para descontarlo del stock.</p>
               </div>
@@ -4345,19 +4337,10 @@
           <tr>
             <td colspan="6" class="px-gutter-md py-12 text-center text-light-on-surface-variant font-body">
               <div class="flex flex-col items-center justify-center gap-2.5">
-                <svg width="68" height="68" viewBox="0 0 68 68" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-                  <circle cx="34" cy="34" r="30" fill="#EBF7F2"/>
-                  <rect x="17" y="16" width="22" height="28" rx="4" fill="#DBEAFE" stroke="#3B82F6" stroke-width="2"/>
-                  <rect x="24" y="12" width="24" height="32" rx="4" fill="#FEF3C7" stroke="#D97706" stroke-width="2"/>
-                  <rect x="21" y="20" width="24" height="30" rx="4" fill="#FFFFFF" stroke="#063B2C" stroke-width="2"/>
-                  <line x1="26" y1="28" x2="40" y2="28" stroke="#94A3B8" stroke-width="2" stroke-linecap="round"/>
-                  <line x1="26" y1="34" x2="36" y2="34" stroke="#94A3B8" stroke-width="2" stroke-linecap="round"/>
-                  <circle cx="45" cy="46" r="9" fill="#0E9469" stroke="#FFFFFF" stroke-width="2"/>
-                  <path d="M41.5 46L44 48.5L49 43.5" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-                </svg>
+                <img src="assets/icons/documentacion.png?v=3" alt="" aria-hidden="true" class="w-20 h-20 mc-icon-img"/>
                 <p class="font-headline text-headline-sm text-light-on-surface font-bold">No hay pólizas ni certificados registrados</p>
                 <p class="text-sm text-light-on-surface-variant max-w-sm">Registra la vigencia del SOAT y Tecnomecánica CDA de tus motocarros para recibir alertas automáticas.</p>
-                <a href="#form-soat" class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-light-primary text-light-on-primary font-label text-label-md font-semibold hover:bg-light-primary-container shadow-xs mt-2">
+                <a href="#form-soat" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-light-primary text-light-on-primary font-label text-label-md font-semibold hover:bg-light-primary-container shadow-xs mt-2">
                   <i class="ti ti-file-plus text-[18px]"></i>
                   <span>Registrar Primer Documento</span>
                 </a>
@@ -4680,17 +4663,10 @@
           <tr>
             <td colspan="7" class="px-gutter-md py-12 text-center text-light-on-surface-variant font-body">
               <div class="flex flex-col items-center justify-center gap-2.5">
-                <svg width="68" height="68" viewBox="0 0 68 68" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-                  <circle cx="34" cy="34" r="30" fill="#EBF7F2"/>
-                  <path d="M16 26C16 23.8 17.8 22 20 22H28L31 26H46C48.2 26 50 27.8 50 30V46C50 48.2 48.2 50 46 50H20C17.8 50 16 48.2 16 46V26Z" fill="#16B882" stroke="#063B2C" stroke-width="2"/>
-                  <rect x="20" y="30" width="26" height="16" rx="3" fill="#D1FAE5" stroke="#063B2C" stroke-width="1.8"/>
-                  <circle cx="46" cy="20" r="6" fill="#F5B82E" stroke="#063B2C" stroke-width="1.8"/>
-                  <circle cx="49" cy="44" r="5" fill="#F5B82E" stroke="#063B2C" stroke-width="1.8"/>
-                  <circle cx="43" cy="48" r="5" fill="#FCD34D" stroke="#063B2C" stroke-width="1.8"/>
-                </svg>
+                <img src="assets/icons/gastos.png?v=3" alt="" aria-hidden="true" class="w-20 h-20 mc-icon-img"/>
                 <p class="font-headline text-headline-sm text-light-on-surface font-bold">No hay movimientos en el libro contable</p>
                 <p class="text-sm text-light-on-surface-variant max-w-sm">Registra ingresos por tarifas diarias o gastos de taller, repuestos y pólizas para llevar el control financiero.</p>
-                <a href="#form-movimiento" class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-light-primary text-light-on-primary font-label text-label-md font-semibold hover:bg-light-primary-container shadow-xs mt-2">
+                <a href="#form-movimiento" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-light-primary text-light-on-primary font-label text-label-md font-semibold hover:bg-light-primary-container shadow-xs mt-2">
                   <i class="ti ti-circle-plus text-[18px]"></i>
                   <span>Registrar Primer Movimiento</span>
                 </a>
@@ -4745,9 +4721,9 @@
       if (accountsList.length === 0) {
         grid.innerHTML = `
           <div class="md:col-span-3 p-gutter-lg rounded-md border border-dashed border-light-outline-variant bg-light-surface-container-lowest text-center py-10">
-            <div class="flex flex-col items-center justify-center gap-2 max-w-md mx-auto">
-              <i class="ti ti-building-bank text-[40px] text-light-outline"></i>
-              <p class="font-headline text-headline-sm text-light-on-surface">No tienes cuentas de dinero configuradas</p>
+            <div class="flex flex-col items-center justify-center gap-2.5 max-w-md mx-auto">
+              <img src="assets/icons/cuentas.png?v=3" alt="" aria-hidden="true" class="w-16 h-16 mc-icon-img"/>
+              <p class="font-headline text-headline-sm text-light-on-surface font-bold">No tienes cuentas de dinero configuradas</p>
               <p class="text-sm text-light-on-surface-variant">Crea tus cuentas de Bancolombia, Nequi, Daviplata o Caja Efectivo para registrar y conciliar tus fondos.</p>
               <button type="button" class="btn-create-first-account inline-flex items-center gap-1.5 px-4 py-2 rounded bg-light-primary text-light-on-primary font-label text-label-md font-bold hover:bg-light-primary-container shadow-xs mt-2" onclick="document.getElementById('new-account-modal')?.classList.remove('hidden'); document.getElementById('new-account-modal')?.classList.add('flex'); document.getElementById('acct-name')?.focus();">
                 <i class="ti ti-building-bank text-[18px]"></i>
@@ -4785,8 +4761,8 @@
               <h3 class="font-headline text-headline-sm text-light-on-surface font-bold">${escapeHtml(acc.name)}</h3>
               <p class="font-body text-body-sm text-light-on-surface-variant">${escapeHtml(acc.description || `${acc.type} · ${acc.number || ''}`)}</p>
             </div>
-            <span class="w-10 h-10 rounded-full bg-light-secondary-container/70 text-light-primary flex items-center justify-center shrink-0">
-              <i class="ti ${iconName} text-[20px]"></i>
+            <span class="w-11 h-11 rounded-xl bg-[#EEF8F4] border border-[#D5ECE3] p-1.5 flex items-center justify-center shrink-0">
+              <img src="assets/icons/cuentas.png?v=3" alt="" aria-hidden="true" class="w-full h-full mc-icon-img"/>
             </span>
           </header>
           <div>
@@ -4797,8 +4773,8 @@
             <span class="font-body text-body-sm text-light-error tabular-nums font-medium">-$ ${exp.toLocaleString('es-CO')}</span>
           </footer>
           <div class="pt-2 flex justify-end">
-            <button type="button" class="btn-delete-account inline-flex items-center gap-1 px-3 py-1 rounded text-xs font-bold bg-red-50 text-red-600 border border-red-200 hover:bg-red-100 transition" data-account-name="${escapeHtml(acc.name)}">
-              <i class="ti ti-trash text-[15px]"></i> Eliminar cuenta
+            <button type="button" class="btn-delete-account inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold bg-red-50 text-red-600 border border-red-200 hover:bg-red-100 transition" data-account-name="${escapeHtml(acc.name)}">
+              <img src="assets/icons/eliminar.png?v=3" alt="" aria-hidden="true" class="w-3.5 h-3.5 mc-icon-img"/> Eliminar cuenta
             </button>
           </div>
         `;
