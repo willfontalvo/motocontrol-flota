@@ -362,6 +362,78 @@
       flex-shrink: 0;
     }
 
+    /* Multi-Reminder Chips (max 3) */
+    .mc-rem-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 9999px;
+      font-size: 12.5px;
+      font-weight: 600;
+      border: 1.5px solid #D6E3DE;
+      background: #F7FAF9;
+      color: #465B55;
+      cursor: pointer;
+      transition: all 140ms ease;
+      user-select: none;
+    }
+    .mc-rem-chip:hover {
+      border-color: #0E9469;
+      color: #096245;
+      background: #EBF7F2;
+    }
+    .mc-rem-chip.is-selected {
+      background: linear-gradient(135deg, #0E9469 0%, #14B07A 100%);
+      border-color: #0E9469;
+      color: #FFFFFF;
+      box-shadow: 0 3px 10px -2px rgba(14, 148, 105, 0.35);
+    }
+
+    /* Centered Auto-Dismiss Toast Notification */
+    #mc-center-toast-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 250;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      background: rgba(4, 31, 23, 0.28);
+      backdrop-filter: blur(3px);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 200ms ease;
+    }
+    #mc-center-toast-backdrop.is-open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    #mc-center-toast-card {
+      width: 100%;
+      max-width: 420px;
+      background: #FFFFFF;
+      border-radius: 20px;
+      border: 1px solid #DCEAE4;
+      box-shadow: 0 24px 50px -12px rgba(4, 31, 23, 0.32), 0 8px 20px -6px rgba(4, 31, 23, 0.14);
+      overflow: hidden;
+      transform: scale(0.92) translateY(10px);
+      transition: transform 220ms cubic-bezier(0.2, 0.9, 0.3, 1.05);
+    }
+    #mc-center-toast-backdrop.is-open #mc-center-toast-card {
+      transform: scale(1) translateY(0);
+    }
+    @keyframes mcToastProgress {
+      from { transform: scaleX(1); }
+      to { transform: scaleX(0); }
+    }
+    .mc-toast-progress-bar {
+      height: 4px;
+      width: 100%;
+      transform-origin: left center;
+      animation: mcToastProgress var(--toast-duration, 3200ms) linear forwards;
+    }
+
     /* Smooth transitions for tabs and views */
     .app-view {
       animation: fadeIn 200ms cubic-bezier(0.2, 0, 0, 1);
@@ -2197,6 +2269,13 @@ El conductor asignado es el mismo dueño / propietario del vehículo
 <option value="Correctivo">Correctivo / falla en ruta</option>
 </select>
 </div>
+<div class="hidden flex flex-col gap-gutter-xs md:col-span-2 p-3 rounded-xl bg-amber-50/70 border border-amber-200" id="mant-corrective-status-wrap">
+<label class="font-label text-label-sm font-bold text-amber-900" for="mant-corrective-status">Estado actual del motocarro tras el correctivo *</label>
+<select class="w-full rounded-lg border border-amber-300 bg-white text-light-on-surface font-body text-body-md px-gutter-sm py-2 focus:border-light-primary" id="mant-corrective-status">
+<option value="done">✅ Operativo (Solucionado el mismo día)</option>
+<option value="workshop">🔧 En taller (Aún pendiente de solución)</option>
+</select>
+</div>
 <div class="flex flex-col gap-gutter-xs">
 <label class="font-label text-label-md text-light-on-surface" data-design-text-token="label-md" for="mant-fecha">Fecha de ejecución *</label>
 <input class="w-full rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-mono text-mono-md tabular-nums px-gutter-sm py-2.5 focus:border-light-primary focus:ring-light-primary" id="mant-fecha" name="fecha" required="" type="date" value=""/>
@@ -2222,6 +2301,19 @@ El conductor asignado es el mismo dueño / propietario del vehículo
 <div class="flex items-center gap-1.5">
 <label for="mant-next-date" class="text-xs text-light-outline font-medium">Próxima fecha estimada:</label>
 <input type="date" id="mant-next-date" class="px-2 py-1 rounded border border-light-outline-variant bg-light-surface text-xs font-mono font-bold text-light-primary"/>
+</div>
+</div>
+<div class="flex flex-col gap-2 pt-2">
+<div class="flex items-center justify-between">
+<span class="font-label text-label-sm font-semibold text-light-on-surface">Recordatorios automáticos (hasta 3):</span>
+<span class="text-xs font-label font-bold text-light-primary" data-rem-counter="mant-reminders-group">3 / 3</span>
+</div>
+<div class="flex flex-wrap gap-2" data-max-reminders="3" id="mant-reminders-group">
+<button class="mc-rem-chip" data-days="30" type="button">30 días antes</button>
+<button class="mc-rem-chip is-selected" data-days="15" type="button">15 días antes</button>
+<button class="mc-rem-chip is-selected" data-days="7" type="button">1 semana (7d)</button>
+<button class="mc-rem-chip" data-days="3" type="button">3 días antes</button>
+<button class="mc-rem-chip is-selected" data-days="1" type="button">1 día antes</button>
 </div>
 </div>
 </div>
@@ -2434,13 +2526,18 @@ El conductor asignado es el mismo dueño / propietario del vehículo
 </select>
 </div>
 </div>
-<div class="flex flex-col gap-gutter-xs">
-<label class="font-label text-label-md text-light-on-surface" data-design-text-token="label-md" for="doc-alerta">Recordatorio automático previo al vencimiento</label>
-<select class="w-full rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-body text-body-md px-gutter-sm py-2.5 focus:border-light-primary focus:ring-light-primary" id="doc-alerta">
-<option value="15">15 días antes (recomendado)</option>
-<option selected="" value="30">30 días antes</option>
-<option value="7">7 días antes</option>
-</select>
+<div class="flex flex-col gap-2">
+<div class="flex items-center justify-between">
+<span class="font-label text-label-md text-light-on-surface font-semibold" data-design-text-token="label-md">Recordatorios automáticos previos al vencimiento (hasta 3)</span>
+<span class="text-xs font-label font-bold text-light-primary" data-rem-counter="doc-reminders-group">3 / 3</span>
+</div>
+<div class="flex flex-wrap gap-2" data-max-reminders="3" id="doc-reminders-group">
+<button class="mc-rem-chip is-selected" data-days="30" type="button">30 días antes</button>
+<button class="mc-rem-chip is-selected" data-days="15" type="button">15 días antes</button>
+<button class="mc-rem-chip is-selected" data-days="7" type="button">1 semana (7d)</button>
+<button class="mc-rem-chip" data-days="3" type="button">3 días antes</button>
+<button class="mc-rem-chip" data-days="1" type="button">1 día antes</button>
+</div>
 </div>
 </section>
 <!-- Form Footer Actions -->
@@ -2650,6 +2747,7 @@ El conductor asignado es el mismo dueño / propietario del vehículo
 </button>
 </header>
 <form class="flex flex-col gap-gutter-md" id="maint-form" novalidate>
+<input id="maint-modal-id" type="hidden" value=""/>
 <div class="grid grid-cols-2 gap-gutter-sm">
 <div class="p-2.5 bg-light-surface-container-low rounded border border-light-outline-variant flex flex-col gap-1.5">
 <div class="flex items-center justify-between">
@@ -2687,17 +2785,37 @@ El conductor asignado es el mismo dueño / propietario del vehículo
 </label>
 <div class="grid grid-cols-2 gap-gutter-sm">
 <label class="flex flex-col gap-1">
-<span class="font-label text-label-md text-light-on-surface" data-design-text-token="label-md">Fecha programada</span>
+<span class="font-label text-label-md text-light-on-surface" data-design-text-token="label-md">Próxima fecha / Fecha</span>
 <input class="rounded border border-light-outline-variant bg-light-surface-container-lowest font-mono text-mono-md text-light-on-surface px-2.5 py-2" id="maint-modal-date" type="date" value=""/>
 </label>
 <label class="flex flex-col gap-1">
-<span class="font-label text-label-md text-light-on-surface" data-design-text-token="label-md">Costo estimado (COP)</span>
+<span class="font-label text-label-md text-light-on-surface" data-design-text-token="label-md">Costo (COP)</span>
 <input class="rounded border border-light-outline-variant bg-light-surface-container-lowest font-mono text-mono-md text-light-on-surface px-2.5 py-2" id="maint-modal-cost" min="0" step="5000" type="number" value="0"/>
 </label>
 </div>
+<div class="hidden flex flex-col gap-1 p-2.5 rounded-xl bg-amber-50/70 border border-amber-200" id="maint-modal-status-wrap">
+<span class="font-label text-label-xs font-bold text-amber-900">Estado del correctivo</span>
+<select class="rounded-lg border border-amber-300 bg-white font-body text-body-sm text-light-on-surface px-2.5 py-1.5" id="maint-modal-status">
+<option value="done">✅ Operativo (Solucionado el mismo día)</option>
+<option value="workshop">🔧 En taller (Pendiente de solución)</option>
+</select>
+</div>
+<div class="flex flex-col gap-1.5">
+<div class="flex items-center justify-between">
+<span class="font-label text-label-xs font-semibold text-light-on-surface">Recordatorios (hasta 3):</span>
+<span class="text-[11px] font-label font-bold text-light-primary" data-rem-counter="maint-modal-reminders-group">3 / 3</span>
+</div>
+<div class="flex flex-wrap gap-1.5" data-max-reminders="3" id="maint-modal-reminders-group">
+<button class="mc-rem-chip !text-[11px] !px-2.5 !py-1" data-days="30" type="button">30d</button>
+<button class="mc-rem-chip is-selected !text-[11px] !px-2.5 !py-1" data-days="15" type="button">15d</button>
+<button class="mc-rem-chip is-selected !text-[11px] !px-2.5 !py-1" data-days="7" type="button">1 sem</button>
+<button class="mc-rem-chip !text-[11px] !px-2.5 !py-1" data-days="3" type="button">3d</button>
+<button class="mc-rem-chip is-selected !text-[11px] !px-2.5 !py-1" data-days="1" type="button">1d</button>
+</div>
+</div>
 <div class="flex items-center justify-end gap-gutter-sm pt-gutter-xs">
 <button class="px-gutter-md py-2 rounded border border-light-outline-variant font-label text-label-md text-light-on-surface hover:bg-light-surface-container-low" id="cancel-maint-btn" type="button">Cancelar</button>
-<button class="px-gutter-md py-2 rounded bg-light-primary text-light-on-primary font-label text-label-md hover:bg-light-primary-container" type="submit">Guardar orden</button>
+<button class="px-gutter-md py-2 rounded bg-light-primary text-light-on-primary font-label text-label-md hover:bg-light-primary-container" id="submit-maint-modal-btn" type="submit">Guardar orden</button>
 </div>
 </form>
 </div>
@@ -2711,6 +2829,7 @@ El conductor asignado es el mismo dueño / propietario del vehículo
 </button>
 </header>
 <form class="flex flex-col gap-gutter-md" id="doc-modal-form" novalidate>
+<input id="modal-doc-id" type="hidden" value=""/>
 <div class="grid grid-cols-2 gap-gutter-sm">
 <div class="p-2.5 bg-light-surface-container-low rounded border border-light-outline-variant flex flex-col gap-1.5">
 <div class="flex items-center justify-between">
@@ -2744,19 +2863,38 @@ El conductor asignado es el mismo dueño / propietario del vehículo
 </select>
 </label>
 </div>
+<div class="grid grid-cols-2 gap-gutter-sm">
+<label class="flex flex-col gap-1">
+<span class="font-label text-label-md text-light-on-surface" data-design-text-token="label-md">Aseguradora / CDA / Entidad</span>
+<input class="rounded border border-light-outline-variant bg-light-surface-container-lowest font-body text-body-md text-light-on-surface px-2.5 py-2" id="modal-doc-entity" placeholder="Ej. Mundial, SURA, CDA..." type="text"/>
+</label>
 <label class="flex flex-col gap-1">
 <span class="font-label text-label-md text-light-on-surface" data-design-text-token="label-md">Número de póliza / certificado</span>
 <input class="rounded border border-light-outline-variant bg-light-surface-container-lowest font-mono text-mono-md text-light-on-surface uppercase px-2.5 py-2" id="modal-doc-number" placeholder="Ej. POL-2026-8812" type="text"/>
 </label>
+</div>
 <div class="grid grid-cols-2 gap-gutter-sm">
 <label class="flex flex-col gap-1">
-<span class="font-label text-label-md text-light-on-surface" data-design-text-token="label-md">Nuevo vencimiento *</span>
+<span class="font-label text-label-md text-light-on-surface" data-design-text-token="label-md">Vencimiento *</span>
 <input class="rounded border border-light-outline-variant bg-light-surface-container-lowest font-mono text-mono-md text-light-on-surface px-2.5 py-2" id="modal-doc-expiry" type="date" value=""/>
 </label>
 <label class="flex flex-col gap-1">
 <span class="font-label text-label-md text-light-on-surface" data-design-text-token="label-md">Valor pagado (COP)</span>
 <input class="rounded border border-light-outline-variant bg-light-surface-container-lowest font-mono text-mono-md text-light-on-surface px-2.5 py-2" id="modal-doc-cost" min="0" step="5000" type="number" value="0"/>
 </label>
+</div>
+<div class="flex flex-col gap-1.5">
+<div class="flex items-center justify-between">
+<span class="font-label text-label-xs font-semibold text-light-on-surface">Recordatorios automáticos (hasta 3):</span>
+<span class="text-[11px] font-label font-bold text-light-primary" data-rem-counter="doc-modal-reminders-group">3 / 3</span>
+</div>
+<div class="flex flex-wrap gap-1.5" data-max-reminders="3" id="doc-modal-reminders-group">
+<button class="mc-rem-chip !text-[11px] !px-2.5 !py-1 is-selected" data-days="30" type="button">30 días</button>
+<button class="mc-rem-chip !text-[11px] !px-2.5 !py-1 is-selected" data-days="15" type="button">15 días</button>
+<button class="mc-rem-chip !text-[11px] !px-2.5 !py-1 is-selected" data-days="7" type="button">1 semana</button>
+<button class="mc-rem-chip !text-[11px] !px-2.5 !py-1" data-days="3" type="button">3 días</button>
+<button class="mc-rem-chip !text-[11px] !px-2.5 !py-1" data-days="1" type="button">1 día</button>
+</div>
 </div>
 <label class="flex flex-col gap-1">
 <span class="font-label text-label-md text-light-on-surface" data-design-text-token="label-md">Cuenta de pago (si genera egreso)</span>
@@ -3800,8 +3938,29 @@ Guardar Cambios de Tiempos
 </div>
 </div>
 </div>
-<script src="firebase_manager.js?v=3"></script>
+<!-- Centered Auto-Dismiss Toast Notification -->
+<div aria-live="polite" id="mc-center-toast-backdrop" role="status">
+<div id="mc-center-toast-card">
+<div class="h-1.5 w-full bg-gradient-to-r from-[#0E9469] via-[#16B882] to-[#F5B82E]" id="mc-toast-accent"></div>
+<div class="p-5 flex items-start gap-3.5">
+<div class="w-12 h-12 rounded-2xl bg-[#EEF8F4] border border-[#D5ECE3] p-2 flex items-center justify-center shrink-0" id="mc-toast-icon-box">
+<img alt="" aria-hidden="true" class="w-full h-full mc-icon-img" id="mc-toast-icon" src="assets/icons/recaudo.png?v=4"/>
+</div>
+<div class="flex-1 min-w-0">
+<p class="font-headline text-[16px] font-bold text-[#0F2922] leading-snug" id="mc-toast-title">¡Listo!</p>
+<p class="font-body text-[13.5px] text-[#4E635D] mt-1 leading-relaxed whitespace-pre-line" id="mc-toast-message"></p>
+</div>
+<button aria-label="Cerrar notificación" class="w-7 h-7 rounded-lg text-[#7A8E88] hover:text-[#0F2922] hover:bg-[#F2F6F4] inline-flex items-center justify-center shrink-0 transition-colors" id="mc-toast-close-btn" type="button">
+<i class="ti ti-x text-[17px]"></i>
+</button>
+</div>
+<div class="w-full bg-[#EDF3F1] h-1 overflow-hidden">
+<div class="mc-toast-progress-bar bg-[#0E9469]" id="mc-toast-progress"></div>
+</div>
+</div>
+</div>
+<script src="firebase_manager.js?v=4"></script>
 <!-- Views Logic Scripts -->
-<script src="app.js?v=3"></script>
+<script src="app.js?v=4"></script>
 </body>
 </html>

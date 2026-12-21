@@ -911,11 +911,15 @@ window.MotoData = {
       if (!chk.ok) return { success: false, message: chk.message };
       const actor = this.getActor();
       existing.expiry = docData.expiry;
-      if (docData.number) existing.number = docData.number;
-      if (docData.entity) existing.entity = docData.entity;
-      if (docData.cost !== undefined && docData.cost !== null && Number(docData.cost) > 0) {
+      if (docData.number !== undefined && docData.number !== '') existing.number = docData.number;
+      if (docData.entity !== undefined && docData.entity !== '') existing.entity = docData.entity;
+      if (docData.cost !== undefined && docData.cost !== null && docData.cost !== '') {
         existing.cost = Number(docData.cost);
       }
+      if (Array.isArray(docData.reminderDays) && docData.reminderDays.length > 0) {
+        existing.reminderDays = docData.reminderDays.slice(0, 3).map(Number).sort((a, b) => b - a);
+      }
+      if (docData.account !== undefined) existing.account = docData.account;
       if (v) {
         existing.driver = v.driver || existing.driver;
         existing.cedula = v.cedula || existing.cedula || '-';
@@ -939,6 +943,10 @@ window.MotoData = {
         entity: docData.entity || (docType === 'SOAT' ? 'Aseguradora SOAT' : (docType.includes('Tecno') ? 'CDA Certificado' : (docType.includes('Gobern') ? 'Gobernación' : 'Alcaldía / Tránsito'))),
         expiry: docData.expiry,
         cost: Number(docData.cost || 0),
+        account: docData.account || '',
+        reminderDays: (Array.isArray(docData.reminderDays) && docData.reminderDays.length > 0)
+          ? docData.reminderDays.slice(0, 3).map(Number).sort((a, b) => b - a)
+          : [30, 15, 7],
         status: computed.status,
         statusText: computed.statusText,
         createdBy: actor.name,
@@ -1173,8 +1181,87 @@ window.MotoData = {
     order.createdBy = actor.name;
     order.createdByRole = actor.role;
     order.createdAt = this.getNowLocalTimestamp();
+    if (Array.isArray(order.reminderDays) && order.reminderDays.length > 0) {
+      order.reminderDays = order.reminderDays.slice(0, 3).map(Number).sort((a, b) => b - a);
+    }
+    const isCorrective = String(order.type || '').toLowerCase().includes('correctivo');
+    if (!isCorrective) {
+      // Los preventivos son operativos (vigente / próximo a vencer / vencido), nunca "en taller"
+      order.status = 'valid';
+    } else {
+      // Correctivo: solo va a taller si no se solucionó el mismo día
+      const inWorkshop = order.status !== 'done';
+      const v = (data.vehicles || []).find(veh => (veh.plate || '').toUpperCase() === (order.plate || '').toUpperCase());
+      if (v && v.status !== 'sold') {
+        v.status = inWorkshop ? 'workshop' : 'active';
+      }
+    }
     data.maintenanceOrders.unshift(order);
     this.logAudit('Creación', 'Mantenimientos', `Registró orden ${order.type || 'Preventivo'} para ${order.plate}: ${order.desc || ''}`, true);
+    this.persist();
+    return { success: true };
+  },
+
+  updateMaintenanceOrder(id, updates) {
+    const chk = this.canDo('edit');
+    if (!chk.ok) return { success: false, message: chk.message };
+    const data = this.getCleanData();
+    const order = (data.maintenanceOrders || []).find(o => o.id === id);
+    if (!order) return { success: false, message: 'Orden no encontrada.' };
+    const actor = this.getActor();
+    Object.assign(order, updates);
+    if (Array.isArray(updates.reminderDays) && updates.reminderDays.length > 0) {
+      order.reminderDays = updates.reminderDays.slice(0, 3).map(Number).sort((a, b) => b - a);
+    }
+    const isCorrective = String(order.type || '').toLowerCase().includes('correctivo');
+    const v = (data.vehicles || []).find(veh => (veh.plate || '').toUpperCase() === (order.plate || '').toUpperCase());
+    if (isCorrective) {
+      const inWorkshop = order.status !== 'done';
+      if (v && v.status !== 'sold') {
+        v.status = inWorkshop ? 'workshop' : 'active';
+      }
+    } else {
+      order.status = 'valid';
+    }
+    order.updatedBy = actor.name;
+    order.lastUpdated = new Date().toISOString();
+    this.logAudit('Edición', 'Mantenimientos', `Editó orden ${order.type || 'Preventivo'} de ${order.plate}`, true);
+    this.persist();
+    return { success: true };
+  },
+
+  updateDocumentById(id, docData) {
+    const chk = this.canDo('edit');
+    if (!chk.ok) return { success: false, message: chk.message };
+    const data = this.getCleanData();
+    const existing = (data.documents || []).find(d => d.id === id);
+    if (!existing) return this.quickUpdateDocumentByPlate(docData.plate, docData);
+    const actor = this.getActor();
+    const cleanPlate = (docData.plate || existing.plate || '').trim().toUpperCase();
+    const v = (data.vehicles || []).find(veh => (veh.plate || '').toUpperCase() === cleanPlate) || null;
+    const computed = this.computeDocumentStatus(docData.expiry || existing.expiry);
+    existing.plate = cleanPlate;
+    if (docData.type) existing.type = docData.type;
+    if (docData.expiry) existing.expiry = docData.expiry;
+    if (docData.number !== undefined) existing.number = docData.number || existing.number;
+    if (docData.entity !== undefined && docData.entity !== '') existing.entity = docData.entity;
+    if (docData.cost !== undefined && docData.cost !== null && docData.cost !== '') {
+      existing.cost = Number(docData.cost);
+    }
+    if (docData.account !== undefined) existing.account = docData.account;
+    if (Array.isArray(docData.reminderDays) && docData.reminderDays.length > 0) {
+      existing.reminderDays = docData.reminderDays.slice(0, 3).map(Number).sort((a, b) => b - a);
+    }
+    if (v) {
+      existing.driver = v.driver || existing.driver;
+      existing.cedula = v.cedula || existing.cedula || '-';
+    }
+    existing.status = computed.status;
+    existing.statusText = computed.statusText;
+    existing.updatedBy = actor.name;
+    existing.lastUpdated = new Date().toISOString();
+    this.syncVehicleDocExpiry(cleanPlate, existing.type, existing.expiry);
+    this.logAudit('Edición', 'Documentación', `Editó ${existing.type} de ${cleanPlate} hasta ${existing.expiry}`, true);
     this.persist();
     return { success: true };
   },
@@ -1185,8 +1272,15 @@ window.MotoData = {
     const data = this.getCleanData();
     const order = data.maintenanceOrders.find(o => o.id === id);
     if (!order) return { success: false };
-    order.status = order.status === 'done' ? 'scheduled' : 'done';
-    this.logAudit('Edición', 'Mantenimientos', `Marcó orden de ${order.plate} como ${order.status === 'done' ? 'Terminada' : 'En taller'}`, true);
+    order.status = order.status === 'done' ? 'workshop' : 'done';
+    const isCorrective = String(order.type || '').toLowerCase().includes('correctivo');
+    if (isCorrective) {
+      const v = (data.vehicles || []).find(veh => (veh.plate || '').toUpperCase() === (order.plate || '').toUpperCase());
+      if (v && v.status !== 'sold') {
+        v.status = order.status === 'done' ? 'active' : 'workshop';
+      }
+    }
+    this.logAudit('Edición', 'Mantenimientos', `Marcó orden de ${order.plate} como ${order.status === 'done' ? 'Operativo' : 'En taller'}`, true);
     this.persist();
     return { success: true, status: order.status };
   },

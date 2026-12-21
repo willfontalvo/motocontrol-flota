@@ -7,6 +7,245 @@
 (function () {
   'use strict';
 
+  // --- Notificación Central Atractiva con Auto-Cierre (Reemplaza alert() nativo) ---
+  let _mcToastTimer = null;
+  function showMotoToast(rawMessage, forcedType = null) {
+    const backdrop = document.getElementById('mc-center-toast-backdrop');
+    const titleEl = document.getElementById('mc-toast-title');
+    const msgEl = document.getElementById('mc-toast-message');
+    const accentEl = document.getElementById('mc-toast-accent');
+    const iconBox = document.getElementById('mc-toast-icon-box');
+    const iconImg = document.getElementById('mc-toast-icon');
+    const progressEl = document.getElementById('mc-toast-progress');
+    if (!backdrop || !msgEl) return;
+
+    const text = String(rawMessage ?? '').trim();
+    let type = forcedType;
+    if (!type) {
+      if (/❌|error|permiso denegado|no se pudo|falló/i.test(text)) type = 'error';
+      else if (/⚠️|por favor|primero debes|debe ser|requiere|alerta|máximo|hasta 3/i.test(text)) type = 'warning';
+      else type = 'success';
+    }
+
+    const cleanText = text.replace(/^[✅⚠️❌💡ℹ️]+\s*/, '');
+    const cfg = {
+      success: {
+        title: '¡Operación exitosa!',
+        accent: 'linear-gradient(90deg, #0E9469 0%, #16B882 65%, #F5B82E 100%)',
+        boxBg: '#EEF8F4',
+        boxBorder: '#D5ECE3',
+        progColor: '#0E9469',
+        icon: 'assets/icons/recaudo.png?v=4'
+      },
+      warning: {
+        title: 'Atención',
+        accent: 'linear-gradient(90deg, #D97706 0%, #F59E0B 100%)',
+        boxBg: '#FEF6E0',
+        boxBorder: '#FDE4A5',
+        progColor: '#D97706',
+        icon: 'assets/icons/alertas.png?v=4'
+      },
+      error: {
+        title: 'No se pudo completar',
+        accent: 'linear-gradient(90deg, #DC2626 0%, #EF4444 100%)',
+        boxBg: '#FEF0F0',
+        boxBorder: '#FECACA',
+        progColor: '#DC2626',
+        icon: 'assets/icons/seguridad.png?v=4'
+      }
+    }[type] || {};
+
+    if (titleEl) titleEl.textContent = cfg.title || 'Aviso';
+    msgEl.textContent = cleanText;
+    if (accentEl) accentEl.style.background = cfg.accent;
+    if (iconBox) {
+      iconBox.style.backgroundColor = cfg.boxBg;
+      iconBox.style.borderColor = cfg.boxBorder;
+    }
+    if (iconImg) iconImg.src = cfg.icon;
+
+    const durationMs = cleanText.length > 90 ? 4400 : 3200;
+    if (progressEl) {
+      progressEl.style.backgroundColor = cfg.progColor;
+      progressEl.style.animation = 'none';
+      void progressEl.offsetWidth;
+      progressEl.style.setProperty('--toast-duration', `${durationMs}ms`);
+      progressEl.style.animation = `mcToastProgress ${durationMs}ms linear forwards`;
+    }
+
+    backdrop.classList.add('is-open');
+    if (_mcToastTimer) clearTimeout(_mcToastTimer);
+    _mcToastTimer = setTimeout(() => {
+      backdrop.classList.remove('is-open');
+    }, durationMs);
+  }
+
+  function hideMotoToast() {
+    const backdrop = document.getElementById('mc-center-toast-backdrop');
+    if (backdrop) backdrop.classList.remove('is-open');
+    if (_mcToastTimer) {
+      clearTimeout(_mcToastTimer);
+      _mcToastTimer = null;
+    }
+  }
+
+  document.getElementById('mc-toast-close-btn')?.addEventListener('click', hideMotoToast);
+  document.getElementById('mc-center-toast-backdrop')?.addEventListener('click', (e) => {
+    if (e.target.id === 'mc-center-toast-backdrop') hideMotoToast();
+  });
+  window.showMotoToast = showMotoToast;
+  window.alert = (msg) => showMotoToast(msg);
+
+  // --- Selector de Recordatorios Múltiples (hasta 3 por documento o mantenimiento) ---
+  function updateReminderCounter(groupEl) {
+    if (!groupEl || !groupEl.id) return;
+    const max = Number(groupEl.dataset.maxReminders || 3);
+    const count = groupEl.querySelectorAll('.mc-rem-chip.is-selected').length;
+    const counter = document.querySelector(`[data-rem-counter="${groupEl.id}"]`);
+    if (counter) counter.textContent = `${count} / ${max}`;
+  }
+
+  function getReminderDays(groupId, fallback = [30, 15, 7]) {
+    const groupEl = document.getElementById(groupId);
+    if (!groupEl) return fallback;
+    const days = Array.from(groupEl.querySelectorAll('.mc-rem-chip.is-selected'))
+      .map(btn => Number(btn.dataset.days))
+      .filter(n => Number.isFinite(n) && n > 0)
+      .sort((a, b) => b - a);
+    return days.length > 0 ? days.slice(0, 3) : fallback;
+  }
+
+  function setReminderDays(groupId, daysArr) {
+    const groupEl = document.getElementById(groupId);
+    if (!groupEl) return;
+    const validSet = new Set((Array.isArray(daysArr) && daysArr.length > 0 ? daysArr : [30, 15, 7]).slice(0, 3).map(Number));
+    groupEl.querySelectorAll('.mc-rem-chip').forEach(btn => {
+      const d = Number(btn.dataset.days);
+      btn.classList.toggle('is-selected', validSet.has(d));
+    });
+    updateReminderCounter(groupEl);
+  }
+
+  document.addEventListener('click', (e) => {
+    const chip = e.target.closest('.mc-rem-chip');
+    if (!chip) return;
+    const groupEl = chip.closest('[data-max-reminders]');
+    if (!groupEl) return;
+    const max = Number(groupEl.dataset.maxReminders || 3);
+    if (chip.classList.contains('is-selected')) {
+      chip.classList.remove('is-selected');
+    } else {
+      const selected = groupEl.querySelectorAll('.mc-rem-chip.is-selected').length;
+      if (selected >= max) {
+        showMotoToast(`⚠️ Puedes programar hasta ${max} recordatorios. Desmarca uno para elegir otro.`, 'warning');
+        return;
+      }
+      chip.classList.add('is-selected');
+    }
+    updateReminderCounter(groupEl);
+  });
+
+  // --- Estado Inteligente de Mantenimientos (Preventivo: Vigente/Próximo/Vencido | Correctivo: Operativo/En taller) ---
+  function computeMaintenanceStatus(order) {
+    const isCorrective = String(order.type || '').toLowerCase().includes('correctivo');
+    if (isCorrective) {
+      const isOperative = order.status === 'done';
+      return {
+        isCorrective: true,
+        code: isOperative ? 'operative' : 'workshop',
+        label: isOperative ? 'Operativo' : 'En taller',
+        badgeClass: isOperative
+          ? 'bg-success-container text-on-success-container'
+          : 'bg-warning-container text-on-warning-container',
+        needsAttention: !isOperative
+      };
+    }
+    // Preventivo: se evalúa como los documentos (Vigente / Próximo a vencer / Vencido)
+    const refDateStr = order.nextDate || order.date || '';
+    if (!refDateStr) {
+      return {
+        isCorrective: false,
+        code: 'valid',
+        label: 'Vigente',
+        badgeClass: 'bg-success-container text-on-success-container',
+        needsAttention: false
+      };
+    }
+    const todayStr = getTodayISO();
+    const todayMs = new Date(`${todayStr}T00:00:00`).getTime();
+    const targetMs = new Date(`${refDateStr}T00:00:00`).getTime();
+    const diffDays = Math.ceil((targetMs - todayMs) / (1000 * 60 * 60 * 24));
+    const reminders = Array.isArray(order.reminderDays) && order.reminderDays.length > 0
+      ? order.reminderDays.map(Number)
+      : [15, 7, 1];
+    const warnThreshold = Math.max(...reminders, 7);
+
+    if (diffDays < 0) {
+      return {
+        isCorrective: false,
+        code: 'expired',
+        label: 'Vencido',
+        badgeClass: 'bg-light-error-container text-light-on-error-container',
+        needsAttention: true
+      };
+    }
+    if (diffDays <= warnThreshold) {
+      return {
+        isCorrective: false,
+        code: 'expiring',
+        label: diffDays === 0 ? 'Vence hoy' : `Próximo (${diffDays}d)`,
+        badgeClass: 'bg-warning-container text-on-warning-container',
+        needsAttention: true
+      };
+    }
+    return {
+      isCorrective: false,
+      code: 'valid',
+      label: 'Vigente',
+      badgeClass: 'bg-success-container text-on-success-container',
+      needsAttention: false
+    };
+  }
+
+  // --- Sincronizar Conductor y Color automáticamente desde la Placa ---
+  function syncVehicleCascadeByPlate({ driverSelectId, colorSelectId, plateSelectId, badgeId, badgeTextId, plate }) {
+    const cleanPlate = String(plate || '').trim().toUpperCase();
+    const driverSel = document.getElementById(driverSelectId);
+    const colorSel = document.getElementById(colorSelectId);
+    const plateSel = document.getElementById(plateSelectId);
+    const badge = document.getElementById(badgeId);
+    const badgeText = document.getElementById(badgeTextId);
+
+    const vehicles = (MotoData.data && MotoData.data.vehicles) ? MotoData.data.vehicles : [];
+    const v = vehicles.find(veh => String(veh.plate || '').toUpperCase() === cleanPlate);
+
+    if (plateSel && cleanPlate) {
+      plateSel.value = cleanPlate;
+    }
+    if (v) {
+      if (driverSel && v.driver) {
+        if (!Array.from(driverSel.options).some(o => o.value === v.driver)) {
+          const opt = document.createElement('option');
+          opt.value = v.driver;
+          opt.textContent = v.driver;
+          driverSel.appendChild(opt);
+        }
+        driverSel.value = v.driver;
+      }
+      if (colorSel && v.color) {
+        colorSel.value = v.color;
+      }
+      if (badge) {
+        badge.classList.remove('hidden');
+        if (badgeText) badgeText.textContent = `${v.plate} (${v.color || 'Azul'})`;
+      }
+    } else {
+      if (driverSel) driverSel.value = '';
+      if (colorSel) colorSel.value = '';
+      if (badge) badge.classList.add('hidden');
+    }
+  }
+
   // --- Utilidades de Seguridad, Fechas Locales y Filtros ---
   function escapeHtml(val) {
     return String(val ?? '')
@@ -1838,6 +2077,20 @@
 
     if (driverSelect) driverSelect.addEventListener('change', matchVehicle);
     if (colorSelect) colorSelect.addEventListener('change', matchVehicle);
+    if (plateSelect) {
+      plateSelect.addEventListener('change', () => {
+        if (plateSelect.value) {
+          syncVehicleCascadeByPlate({
+            driverSelectId,
+            colorSelectId,
+            plateSelectId,
+            badgeId,
+            badgeTextId,
+            plate: plateSelect.value
+          });
+        }
+      });
+    }
 
     if (plateSelect) {
       plateSelect.addEventListener('change', () => {
@@ -2075,6 +2328,7 @@
         } else {
           orders.slice(0, 5).forEach(o => {
             const tr = document.createElement('tr');
+            const mState = computeMaintenanceStatus(o);
             tr.className = 'hover:bg-light-surface-container-low transition-colors duration-state-change';
             tr.innerHTML = `
               <td class="px-gutter-md py-3">
@@ -2086,11 +2340,11 @@
                 <p class="font-body text-body-sm text-light-outline whitespace-nowrap">${o.desc || '-'}</p>
               </td>
               <td class="px-gutter-md py-3">
-                <span class="font-body text-body-md text-light-on-surface tabular-nums whitespace-nowrap">${o.date || '-'}</span>
+                <span class="font-body text-body-md text-light-on-surface tabular-nums whitespace-nowrap">${o.nextDate || o.date || '-'}</span>
               </td>
               <td class="px-gutter-md py-3">
-                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold ${o.status === 'done' ? 'bg-success-container text-on-success-container' : 'bg-warning-container text-on-warning-container'}">
-                  ${o.status === 'done' ? 'Realizado' : 'Pendiente'}
+                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold ${mState.badgeClass}">
+                  ${mState.label}
                 </span>
               </td>
             `;
@@ -2175,7 +2429,7 @@
       const expiredDocs = docsWithStatus.filter(d => d.computed.status === 'expired');
       const expiringDocs = docsWithStatus.filter(d => d.computed.status === 'expiring');
       const validDocsList = docsWithStatus.filter(d => d.computed.status === 'valid');
-      const pendingMaint = orders.filter(o => o.status !== 'done');
+      const pendingMaint = orders.filter(o => computeMaintenanceStatus(o).needsAttention);
 
       // Sidebar badges
       const maintBadge = document.getElementById('badge-maint-count');
@@ -2294,11 +2548,25 @@
       let totalMaintExpense = 0;
       orders.forEach(o => { totalMaintExpense += Number(o.cost || 0); });
 
-      const corrCount = orders.filter(o => o.type === 'Correctivo' && o.status !== 'done').length;
-      const prevCount = orders.filter(o => o.type === 'Preventivo' && o.status !== 'done').length;
+      const corrCount = orders.filter(o => {
+        const st = computeMaintenanceStatus(o);
+        return st.isCorrective && st.code === 'workshop';
+      }).length;
+      const prevExpiredCount = orders.filter(o => {
+        const st = computeMaintenanceStatus(o);
+        return !st.isCorrective && st.code === 'expired';
+      }).length;
+      const prevCount = orders.filter(o => {
+        const st = computeMaintenanceStatus(o);
+        return !st.isCorrective && (st.code === 'expiring' || st.code === 'expired');
+      }).length;
 
       if (kpiPrevCount) kpiPrevCount.textContent = prevCount;
+      const kpiPrevBadge = document.getElementById('kpi-maint-prev-badge');
+      if (kpiPrevBadge) kpiPrevBadge.textContent = `${prevExpiredCount} vencido${prevExpiredCount === 1 ? '' : 's'}`;
       if (kpiCorrCount) kpiCorrCount.textContent = corrCount;
+      const kpiCorrSub = document.getElementById('kpi-maint-corr-sub');
+      if (kpiCorrSub) kpiCorrSub.textContent = corrCount > 0 ? `${corrCount} unidad${corrCount === 1 ? '' : 'es'} en taller` : 'Toda la flota operativa';
       if (kpiMaintExp) kpiMaintExp.textContent = '$ ' + totalMaintExpense.toLocaleString('es-CO');
       if (kpiMaintOrders) kpiMaintOrders.textContent = `${orders.length} órdenes`;
       if (kpiStockItems) kpiStockItems.textContent = `${parts.length} ítems`;
@@ -3305,11 +3573,17 @@
         btn.addEventListener('click', () => {
           toggleFinModal(true);
           const typeSel = document.getElementById('fin-tx-type');
-          const plateSel = document.getElementById('fin-modal-plate');
           const amtInp = document.getElementById('fin-amount');
           const conceptInp = document.getElementById('fin-concept');
           if (typeSel) typeSel.value = 'income';
-          if (plateSel) plateSel.value = btn.dataset.plate || '';
+          syncVehicleCascadeByPlate({
+            driverSelectId: 'fin-modal-driver',
+            colorSelectId: 'fin-modal-color',
+            plateSelectId: 'fin-modal-plate',
+            badgeId: 'fin-modal-auto-badge',
+            badgeTextId: 'fin-modal-auto-badge-text',
+            plate: btn.dataset.plate || ''
+          });
           if (amtInp) amtInp.value = btn.dataset.rate || '45000';
           if (conceptInp) conceptInp.value = 'Tarifa diaria';
         });
@@ -3597,8 +3871,10 @@
           tr.dataset.orderType = o.type;
           tr.dataset.search = searchStr;
 
-          const isDone = o.status === 'done';
-          const badgeClass = isDone ? 'bg-success-container text-on-success-container' : 'bg-warning-container text-on-warning-container';
+          const mState = computeMaintenanceStatus(o);
+          const remLabel = Array.isArray(o.reminderDays) && o.reminderDays.length > 0
+            ? `🔔 ${o.reminderDays.map(d => d + 'd').join(', ')}`
+            : '';
 
           tr.innerHTML = `
             <td class="px-gutter-md py-3">
@@ -3606,11 +3882,11 @@
               <p class="font-body text-body-sm text-light-on-surface-variant whitespace-nowrap">${o.driver || '-'}</p>
             </td>
             <td class="px-gutter-md py-3">
-              <span class="font-label text-label-md text-light-primary whitespace-nowrap">${o.type || 'Preventivo'}</span>
+              <span class="font-label text-label-md ${mState.isCorrective ? 'text-warning' : 'text-light-primary'} whitespace-nowrap">${o.type || 'Preventivo'}</span>
             </td>
             <td class="px-gutter-md py-3">
               <p class="font-body text-body-md text-light-on-surface whitespace-nowrap">${o.desc || '-'}</p>
-              <p class="font-body text-body-sm text-light-outline whitespace-nowrap">${o.partsUsed || 'Mano de obra y repuestos'}</p>
+              <p class="font-body text-body-sm text-light-outline whitespace-nowrap">${o.partsUsed || 'Mano de obra y repuestos'}${remLabel ? ` · ${remLabel}` : ''}</p>
             </td>
             <td class="px-gutter-md py-3">
               <p class="font-body text-body-md text-light-on-surface tabular-nums whitespace-nowrap font-medium">${o.nextDate || o.date || '-'}</p>
@@ -3620,18 +3896,23 @@
               $ ${(o.cost || 0).toLocaleString('es-CO')}
             </td>
             <td class="px-gutter-md py-3">
-              <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold ${badgeClass}">
-                ${isDone ? 'Terminado' : 'En taller'}
+              <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ${mState.badgeClass}">
+                ${mState.label}
               </span>
             </td>
             <td class="px-gutter-md py-3 text-right whitespace-nowrap">
-              <div class="inline-flex items-center gap-1 justify-end">
-                <button type="button" class="complete-order-btn inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-label font-semibold ${isDone ? 'text-light-on-surface-variant hover:bg-light-surface-container' : 'text-success hover:bg-success-container/50'}" data-id="${o.id}" title="${isDone ? 'Reabrir orden' : 'Marcar terminada'}">
-                  <i class="ti ${isDone ? 'ti-refresh' : 'ti-circle-check'} text-[16px]"></i>
-                  <span>${isDone ? 'Reabrir' : 'Terminar'}</span>
+              <div class="inline-flex items-center gap-1.5 justify-end">
+                <button type="button" class="edit-order-btn inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-label font-semibold text-light-primary hover:bg-light-primary/10 transition" data-id="${o.id}" title="Editar mantenimiento">
+                  <img src="assets/icons/editar.png?v=4" alt="" aria-hidden="true" class="w-4 h-4 mc-icon-img"/>
+                  <span>Editar</span>
                 </button>
-                <button type="button" class="delete-order-btn inline-flex items-center p-1 rounded text-red-500 hover:text-red-700 hover:bg-red-50 transition" data-id="${o.id}" title="Eliminar orden">
-                  <i class="ti ti-trash text-[16px]"></i>
+                ${mState.isCorrective ? `
+                <button type="button" class="complete-order-btn inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-label font-semibold ${mState.code === 'operative' ? 'text-amber-700 hover:bg-amber-50' : 'text-success hover:bg-success-container/60'}" data-id="${o.id}" title="${mState.code === 'operative' ? 'Marcar en taller' : 'Marcar operativo'}">
+                  <i class="ti ${mState.code === 'operative' ? 'ti-tool' : 'ti-circle-check'} text-[15px]"></i>
+                  <span>${mState.code === 'operative' ? 'A taller' : 'Operativo'}</span>
+                </button>` : ''}
+                <button type="button" class="delete-order-btn inline-flex items-center p-1 rounded-lg text-red-500 hover:text-red-700 hover:bg-red-50 transition" data-id="${o.id}" title="Eliminar orden">
+                  <img src="assets/icons/eliminar.png?v=4" alt="" aria-hidden="true" class="w-4 h-4 mc-icon-img"/>
                 </button>
               </div>
             </td>
@@ -3657,11 +3938,15 @@
           </tr>
         `;
       } else {
+        ordersTableBody.querySelectorAll('.edit-order-btn').forEach(btn => {
+          btn.addEventListener('click', () => toggleMaintModal(true, btn.dataset.id));
+        });
         ordersTableBody.querySelectorAll('.complete-order-btn').forEach(btn => {
           btn.addEventListener('click', () => {
             const res = window.MotoData.completeMaintenanceOrder(btn.dataset.id);
             if (res && res.success) {
               renderOrdersTable();
+              showMotoToast(res.status === 'done' ? 'Unidad marcada como Operativa.' : 'Unidad marcada En taller.', 'success');
             } else {
               alert('⚠️ ' + (res?.message || 'No se pudo actualizar la orden.'));
             }
@@ -4150,10 +4435,64 @@
       window.dispatchEvent(new CustomEvent('motocontrol-data-updated'));
     });
 
-    // Modal Mantenimiento con auto-carga de placa por conductor y color
+    // Modal Mantenimiento con auto-carga de placa por conductor y color + Modo Edición
     const maintModal = document.getElementById('maint-modal');
-    function toggleMaintModal(show) {
+    const maintModalTypeSel = document.getElementById('maint-modal-type');
+    const maintModalStatusWrap = document.getElementById('maint-modal-status-wrap');
+    const syncMaintModalStatusVisibility = () => {
+      if (!maintModalStatusWrap || !maintModalTypeSel) return;
+      const isCorr = String(maintModalTypeSel.value || '').toLowerCase().includes('correctivo');
+      maintModalStatusWrap.classList.toggle('hidden', !isCorr);
+    };
+    if (maintModalTypeSel) {
+      maintModalTypeSel.addEventListener('change', syncMaintModalStatusVisibility);
+    }
+
+    function toggleMaintModal(show, editOrderId = '') {
       if (!maintModal) return;
+      if (show) {
+        if (typeof populateDynamicSelects === 'function') populateDynamicSelects();
+        const idInp = document.getElementById('maint-modal-id');
+        const titleEl = document.getElementById('maint-modal-title');
+        const submitBtn = document.getElementById('submit-maint-modal-btn');
+        const descInp = document.getElementById('maint-modal-desc');
+        const dateInp = document.getElementById('maint-modal-date');
+        const costInp = document.getElementById('maint-modal-cost');
+        const statusSel = document.getElementById('maint-modal-status');
+
+        const orders = MotoData.getMaintenanceOrders ? MotoData.getMaintenanceOrders() : [];
+        const existing = editOrderId ? orders.find(o => o.id === editOrderId) : null;
+
+        if (existing) {
+          if (idInp) idInp.value = existing.id;
+          if (titleEl) titleEl.textContent = 'Editar mantenimiento';
+          if (submitBtn) submitBtn.textContent = 'Guardar cambios';
+          if (maintModalTypeSel) maintModalTypeSel.value = existing.type || 'Preventivo';
+          if (descInp) descInp.value = existing.desc || '';
+          if (dateInp) dateInp.value = existing.nextDate || existing.date || getTodayISO();
+          if (costInp) costInp.value = Number(existing.cost || 0);
+          if (statusSel) statusSel.value = existing.status === 'done' ? 'done' : 'workshop';
+          setReminderDays('maint-modal-reminders-group', existing.reminderDays || [15, 7, 1]);
+          syncVehicleCascadeByPlate({
+            driverSelectId: 'maint-modal-driver',
+            colorSelectId: 'maint-modal-color',
+            plateSelectId: 'maint-modal-plate',
+            badgeId: 'maint-modal-auto-badge',
+            plate: existing.plate
+          });
+        } else {
+          if (idInp) idInp.value = '';
+          if (titleEl) titleEl.textContent = 'Programar mantenimiento';
+          if (submitBtn) submitBtn.textContent = 'Guardar orden';
+          if (maintModalTypeSel) maintModalTypeSel.value = 'Preventivo';
+          if (descInp) descInp.value = '';
+          if (dateInp) dateInp.value = getTodayISO();
+          if (costInp) costInp.value = 0;
+          if (statusSel) statusSel.value = 'done';
+          setReminderDays('maint-modal-reminders-group', [15, 7, 1]);
+        }
+        syncMaintModalStatusVisibility();
+      }
       maintModal.classList.toggle('hidden', !show);
       maintModal.classList.toggle('flex', show);
     }
@@ -4173,42 +4512,65 @@
     if (maintForm) {
       maintForm.addEventListener('submit', (e) => {
         e.preventDefault();
+        const editId = document.getElementById('maint-modal-id')?.value || '';
         const plate = document.getElementById('maint-modal-plate')?.value;
         const type = document.getElementById('maint-modal-type')?.value || 'Preventivo';
         const desc = (document.getElementById('maint-modal-desc') || maintForm.querySelector('input[type="text"]'))?.value.trim() || `Mantenimiento ${type.toLowerCase()}`;
-        const date = document.getElementById('maint-modal-date')?.value || getTodayISO();
+        const dateVal = document.getElementById('maint-modal-date')?.value || getTodayISO();
         const cost = Number((document.getElementById('maint-modal-cost') || maintForm.querySelector('input[type="number"]'))?.value || 0);
+        const isCorrective = String(type).toLowerCase().includes('correctivo');
+        const statusVal = isCorrective
+          ? (document.getElementById('maint-modal-status')?.value || 'done')
+          : 'valid';
+        const reminderDays = getReminderDays('maint-modal-reminders-group', [15, 7, 1]);
 
         if (!plate) {
-          alert('Por favor selecciona la placa del motocarro.');
+          alert('⚠️ Por favor selecciona la placa del motocarro.');
           return;
         }
         if (!Number.isFinite(cost) || cost < 0) {
-          alert('El costo estimado debe ser un número mayor o igual a 0.');
+          alert('⚠️ El costo estimado debe ser un número mayor o igual a 0.');
           return;
         }
 
         const vehicles = MotoData.getVehicles ? MotoData.getVehicles() : [];
         const v = vehicles.find(veh => veh.plate === plate) || {};
 
-        const res = MotoData.addMaintenanceOrder({
-          plate: plate,
-          driver: v.driver || 'Conductor',
-          cost: cost,
-          desc: desc,
-          type: type,
-          date: date,
-          status: 'scheduled'
-        });
+        let res = null;
+        if (editId && MotoData.updateMaintenanceOrder) {
+          res = MotoData.updateMaintenanceOrder(editId, {
+            plate: plate,
+            driver: v.driver || 'Conductor',
+            cost: cost,
+            desc: desc,
+            type: type,
+            nextDate: isCorrective ? '' : dateVal,
+            date: isCorrective ? dateVal : (MotoData.getMaintenanceOrders().find(o => o.id === editId)?.date || getTodayISO()),
+            status: statusVal,
+            reminderDays: reminderDays
+          });
+        } else {
+          res = MotoData.addMaintenanceOrder({
+            plate: plate,
+            driver: v.driver || 'Conductor',
+            cost: cost,
+            desc: desc,
+            type: type,
+            date: getTodayISO(),
+            nextDate: isCorrective ? '' : dateVal,
+            status: statusVal,
+            reminderDays: reminderDays
+          });
+        }
         if (!res || !res.success) {
-          alert('⚠️ ' + (res?.message || 'No se pudo programar la orden de mantenimiento.'));
+          alert('⚠️ ' + (res?.message || 'No se pudo guardar la orden de mantenimiento.'));
           return;
         }
 
         toggleMaintModal(false);
         maintForm.reset();
         renderOrdersTable();
-        alert(`Orden de mantenimiento programada para ${plate}.`);
+        alert(editId ? `Mantenimiento de ${plate} actualizado con éxito.` : `Orden de mantenimiento guardada para ${plate}.`);
       });
     }
 
@@ -4321,9 +4683,12 @@
             <td class="px-gutter-md py-3">${badgeHtml}</td>
             <td class="px-gutter-md py-3 text-right">
               <div class="inline-flex items-center gap-2 justify-end">
-                <button class="renew-doc-btn font-label text-label-md text-light-primary hover:underline whitespace-nowrap" data-doc="${doc.type}" data-plate="${doc.plate}" type="button">${docState === 'expired' ? 'Renovar' : 'Actualizar'}</button>
-                <button class="delete-doc-btn inline-flex items-center p-1 rounded text-red-500 hover:text-red-700 hover:bg-red-50 transition" data-id="${doc.id}" data-doc="${doc.type}" data-plate="${doc.plate}" type="button" title="Eliminar documento">
-                  <i class="ti ti-trash text-[16px]"></i>
+                <button class="renew-doc-btn inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg font-label text-label-sm font-semibold text-light-primary hover:bg-light-primary/10 whitespace-nowrap transition" data-id="${doc.id}" data-doc="${doc.type}" data-plate="${doc.plate}" type="button">
+                  <img src="assets/icons/editar.png?v=4" alt="" aria-hidden="true" class="w-4 h-4 mc-icon-img"/>
+                  <span>${docState === 'expired' ? 'Renovar' : 'Editar'}</span>
+                </button>
+                <button class="delete-doc-btn inline-flex items-center p-1 rounded-lg text-red-500 hover:text-red-700 hover:bg-red-50 transition" data-id="${doc.id}" data-doc="${doc.type}" data-plate="${doc.plate}" type="button" title="Eliminar documento">
+                  <img src="assets/icons/eliminar.png?v=4" alt="" aria-hidden="true" class="w-4 h-4 mc-icon-img"/>
                 </button>
               </div>
             </td>
@@ -4355,7 +4720,7 @@
       }
 
       tableBody.querySelectorAll('.renew-doc-btn').forEach(btn => {
-        btn.addEventListener('click', () => toggleDocModal(true, btn.dataset.plate, btn.dataset.doc));
+        btn.addEventListener('click', () => toggleDocModal(true, btn.dataset.plate, btn.dataset.doc, btn.dataset.id || ''));
       });
 
       tableBody.querySelectorAll('.delete-doc-btn').forEach(btn => {
@@ -4391,12 +4756,60 @@
     const modalPlate = document.getElementById('modal-doc-plate');
     const modalDoc = document.getElementById('modal-doc-type');
 
-    function toggleDocModal(show, plate = '', docType = '') {
+    function toggleDocModal(show, plate = '', docType = '', docId = '') {
       if (!docModal) return;
       if (show) {
         if (typeof populateDynamicSelects === 'function') populateDynamicSelects();
-        if (plate && modalPlate) modalPlate.value = plate;
-        if (docType && modalDoc) modalDoc.value = docType;
+        const docs = MotoData.getDocuments ? MotoData.getDocuments() : [];
+        const existing = docId
+          ? docs.find(d => d.id === docId)
+          : docs.find(d => (d.plate || '').toUpperCase() === (plate || '').toUpperCase() && (d.type || '').toLowerCase() === (docType || '').toLowerCase());
+
+        const idInp = document.getElementById('modal-doc-id');
+        const titleEl = document.getElementById('doc-modal-title');
+        const entityInp = document.getElementById('modal-doc-entity');
+        const numInp = document.getElementById('modal-doc-number');
+        const expInp = document.getElementById('modal-doc-expiry');
+        const costInp = document.getElementById('modal-doc-cost');
+        const acctSel = document.getElementById('modal-doc-account');
+
+        if (existing) {
+          if (idInp) idInp.value = existing.id || '';
+          if (titleEl) titleEl.textContent = `Editar / Actualizar ${existing.type || 'Documento'}`;
+          if (modalDoc) modalDoc.value = existing.type || docType || 'SOAT';
+          if (entityInp) entityInp.value = existing.entity || '';
+          if (numInp) numInp.value = existing.number || '';
+          if (expInp) expInp.value = existing.expiry || '';
+          if (costInp) costInp.value = Number(existing.cost || 0);
+          if (acctSel) acctSel.value = existing.account || '';
+          setReminderDays('doc-modal-reminders-group', existing.reminderDays || [30, 15, 7]);
+          syncVehicleCascadeByPlate({
+            driverSelectId: 'doc-modal-driver',
+            colorSelectId: 'doc-modal-color',
+            plateSelectId: 'modal-doc-plate',
+            badgeId: 'doc-modal-auto-badge',
+            plate: existing.plate || plate
+          });
+        } else {
+          if (idInp) idInp.value = '';
+          if (titleEl) titleEl.textContent = 'Registrar renovación';
+          if (docType && modalDoc) modalDoc.value = docType;
+          if (entityInp) entityInp.value = '';
+          if (numInp) numInp.value = '';
+          if (expInp) expInp.value = '';
+          if (costInp) costInp.value = 0;
+          if (acctSel) acctSel.value = '';
+          setReminderDays('doc-modal-reminders-group', [30, 15, 7]);
+          if (plate) {
+            syncVehicleCascadeByPlate({
+              driverSelectId: 'doc-modal-driver',
+              colorSelectId: 'doc-modal-color',
+              plateSelectId: 'modal-doc-plate',
+              badgeId: 'doc-modal-auto-badge',
+              plate: plate
+            });
+          }
+        }
         docModal.classList.remove('hidden');
         docModal.classList.add('flex');
       } else {
@@ -4420,39 +4833,55 @@
     if (docModalForm) {
       docModalForm.addEventListener('submit', (e) => {
         e.preventDefault();
+        const editId = document.getElementById('modal-doc-id')?.value || '';
         const plate = modalPlate?.value || '';
         const type = modalDoc?.value || 'SOAT';
+        const entityInputVal = document.getElementById('modal-doc-entity')?.value.trim() || '';
         const number = document.getElementById('modal-doc-number')?.value.trim() || `POL-${Date.now().toString().slice(-6)}`;
         const expiry = document.getElementById('modal-doc-expiry')?.value || '';
         const cost = Number(document.getElementById('modal-doc-cost')?.value || 0);
         const account = document.getElementById('modal-doc-account')?.value || '';
+        const reminderDays = getReminderDays('doc-modal-reminders-group', [30, 15, 7]);
 
         if (!plate) {
-          alert('Por favor selecciona la placa del motocarro.');
+          alert('⚠️ Por favor selecciona la placa del motocarro.');
           return;
         }
         if (!expiry) {
-          alert('Por favor selecciona la nueva fecha de vencimiento.');
+          alert('⚠️ Por favor selecciona la fecha de vencimiento.');
           return;
         }
 
         if (!Number.isFinite(cost) || cost < 0) {
-          alert('El costo debe ser un número mayor o igual a 0.');
+          alert('⚠️ El costo debe ser un número mayor o igual a 0.');
           return;
         }
 
         const vehicles = MotoData.getVehicles ? MotoData.getVehicles() : [];
         const v = vehicles.find(veh => veh.plate === plate) || {};
-        const entityName = type === 'SOAT' ? 'Aseguradora SOAT' : (type.includes('Tecno') ? 'CDA Autorizado' : 'Tránsito / Gobernación');
+        const entityName = entityInputVal || (type === 'SOAT' ? 'Aseguradora SOAT' : (type.includes('Tecno') ? 'CDA Autorizado' : 'Tránsito / Gobernación'));
 
         let docRes = null;
-        if (MotoData.quickUpdateDocumentByPlate) {
+        if (editId && MotoData.updateDocumentById) {
+          docRes = MotoData.updateDocumentById(editId, {
+            plate: plate,
+            type: type,
+            expiry: expiry,
+            number: number,
+            entity: entityName,
+            cost: cost,
+            account: account,
+            reminderDays: reminderDays
+          });
+        } else if (MotoData.quickUpdateDocumentByPlate) {
           docRes = MotoData.quickUpdateDocumentByPlate(plate, {
             type: type,
             expiry: expiry,
             number: number,
             entity: entityName,
-            cost: cost
+            cost: cost,
+            account: account,
+            reminderDays: reminderDays
           });
         } else {
           docRes = MotoData.addDocument({
@@ -4463,7 +4892,9 @@
             entity: entityName,
             number: number,
             expiry: expiry,
-            cost: cost
+            cost: cost,
+            account: account,
+            reminderDays: reminderDays
           });
         }
         if (docRes && docRes.success === false) {
@@ -4478,7 +4909,7 @@
             plate: plate,
             driver: v.driver || 'Conductor asignado',
             category: 'SOAT / Tecnomecánica',
-            concept: `Renovación ${type} ${plate} (${number})`,
+            concept: `${editId ? 'Actualización' : 'Renovación'} ${type} ${plate} (${number})`,
             amount: cost,
             date: getTodayISO()
           });
@@ -4490,7 +4921,7 @@
         docModalForm.reset();
         toggleDocModal(false);
         renderDocsTable();
-        alert(`Renovación de ${type} para ${plate} guardada con éxito.`);
+        alert(`Documento ${type} de ${plate} guardado con éxito.`);
       });
     }
 
@@ -5411,6 +5842,18 @@
     populateMantServiceOptions();
     window.addEventListener('motocontrol-data-updated', populateMantServiceOptions);
 
+    const mantClassSel = document.getElementById('mant-clasificacion');
+    const mantCorrStatusWrap = document.getElementById('mant-corrective-status-wrap');
+    const syncFormMantStatusVisibility = () => {
+      if (!mantCorrStatusWrap || !mantClassSel) return;
+      const isCorr = String(mantClassSel.value || '').toLowerCase().includes('correctivo');
+      mantCorrStatusWrap.classList.toggle('hidden', !isCorr);
+    };
+    if (mantClassSel) {
+      mantClassSel.addEventListener('change', syncFormMantStatusVisibility);
+      syncFormMantStatusVisibility();
+    }
+
     const formMantenimiento = document.getElementById('mant-form') || document.getElementById('form-mantenimiento');
     if (formMantenimiento) {
       let isSubmittingMant = false;
@@ -5474,6 +5917,11 @@
         const v = vehicles.find(veh => veh.plate === placa) || {};
 
         try {
+          const isCorr = String(tipo).toLowerCase().includes('correctivo');
+          const mantStatus = isCorr
+            ? (document.getElementById('mant-corrective-status')?.value || 'done')
+            : 'valid';
+          const mantReminderDays = getReminderDays('mant-reminders-group', [15, 7, 1]);
           const orderRes = MotoData.addMaintenanceOrder({
             plate: placa,
             driver: v.driver || 'Conductor asignado',
@@ -5485,9 +5933,10 @@
             laborCost: laborCost,
             partsCost: partsTotal,
             date: fecha,
-            nextDate: nextDate,
+            nextDate: isCorr ? '' : nextDate,
             km: km,
-            status: 'scheduled'
+            status: mantStatus,
+            reminderDays: mantReminderDays
           });
           if (!orderRes || !orderRes.success) {
             alert('⚠️ ' + (orderRes?.message || 'No se pudo registrar la orden de mantenimiento.'));
@@ -5605,6 +6054,7 @@
         const v = vehicles.find(veh => veh.plate === placa) || {};
 
         try {
+          const docReminderDays = getReminderDays('doc-reminders-group', [30, 15, 7]);
           let docRes = null;
           if (MotoData.quickUpdateDocumentByPlate) {
             docRes = MotoData.quickUpdateDocumentByPlate(placa, {
@@ -5612,12 +6062,15 @@
               expiry: vence,
               number: numero,
               entity: entidad,
-              cost: val
+              cost: val,
+              account: cuenta,
+              reminderDays: docReminderDays
             });
           } else {
             docRes = MotoData.addDocument({
               plate: placa,
               driver: v.driver || 'Conductor asignado',
+              reminderDays: docReminderDays,
               cedula: v.cedula || '-',
               type: tipo,
               entity: entidad,
