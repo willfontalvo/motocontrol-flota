@@ -1616,6 +1616,10 @@ Limpiar
 <img alt="" aria-hidden="true" class="w-5 h-5 mc-icon-img" src="assets/icons/cuentas.png?v=3"/>
 <span class="font-label text-label-md" data-design-text-token="label-md">Nueva cuenta</span>
 </button>
+<button class="btn-open-categories-modal inline-flex items-center justify-center gap-2 px-gutter-md py-2 rounded-xl bg-white text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low transition-colors duration-state-change" id="open-categories-modal-btn" type="button">
+<img alt="" aria-hidden="true" class="w-5 h-5 mc-icon-img" src="assets/icons/filtros.png?v=3"/>
+<span class="font-label text-label-md">Categorías</span>
+</button>
 </div>
 </div>
 <div class="grid grid-cols-1 md:grid-cols-3 gap-gutter-md items-stretch" id="accounts-cards-grid">
@@ -2113,14 +2117,14 @@ El conductor asignado es el mismo dueño / propietario del vehículo
 <span class="font-body text-body-xs text-light-primary">Mueve dinero entre tus propias cuentas sin sumar como gasto ni ingreso.</span>
 </div>
 <div class="flex flex-col gap-gutter-xs" id="mov-categoria-wrap">
+<div class="flex items-center justify-between gap-2">
 <label class="font-label text-label-md text-light-on-surface" data-design-text-token="label-md" for="mov-categoria">Categoría *</label>
+<button class="btn-open-categories-modal text-xs font-label font-semibold text-light-primary hover:underline inline-flex items-center gap-1" type="button">
+<i class="ti ti-adjustments-horizontal text-[14px]"></i>
+<span>Agregar / Editar categorías</span>
+</button>
+</div>
 <select class="w-full rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-body text-body-md px-gutter-sm py-2.5 focus:border-light-primary focus:ring-light-primary" id="mov-categoria">
-<option selected="" value="Combustible">Combustible / Tanqueo</option>
-<option value="Mantenimiento">Mantenimiento / Taller</option>
-<option value="Repuestos">Compra de repuestos</option>
-<option value="Documentación">SOAT / Tecnomecánica</option>
-<option value="Recaudo diario">Recaudo tarifa diaria</option>
-<option value="Administrativo">Gasto administrativo</option>
 </select>
 </div>
 <div class="col-span-1 md:col-span-2 p-3 bg-light-surface-container-low rounded-md border border-light-outline-variant flex flex-col gap-2">
@@ -3798,8 +3802,8 @@ Volver al Inicio de Sesión
 <div class="flex items-center gap-2">
 <i class="ti ti-building-bank text-[24px] text-light-primary"></i>
 <div>
-<h2 class="font-headline text-headline-sm text-light-on-surface">Crear Nueva Cuenta</h2>
-<p class="font-body text-body-sm text-light-on-surface-variant">Alta de cuenta bancaria, billetera virtual o caja de efectivo</p>
+<h2 class="font-headline text-headline-sm text-light-on-surface" id="account-modal-title">Crear Nueva Cuenta</h2>
+<p class="font-body text-body-sm text-light-on-surface-variant" id="account-modal-subtitle">Alta de cuenta bancaria, billetera virtual o caja de efectivo</p>
 </div>
 </div>
 <button aria-label="Cerrar modal" class="inline-flex items-center justify-center w-8 h-8 rounded text-light-on-surface-variant hover:bg-light-surface-container-low" id="close-account-modal-btn" type="button">
@@ -3807,6 +3811,7 @@ Volver al Inicio de Sesión
 </button>
 </header>
 <form class="flex flex-col gap-gutter-md" id="new-account-form" novalidate>
+<input id="acct-edit-original-name" type="hidden" value=""/>
 <div class="flex flex-col gap-1">
 <label class="font-label text-label-md text-light-on-surface font-semibold" for="acct-name">Nombre de la cuenta *</label>
 <input class="rounded border border-light-outline-variant bg-light-surface text-light-on-surface px-3 py-2 font-body text-body-md focus:border-light-primary" id="acct-name" placeholder="Ej. Daviplata Flota, Banco de Bogotá, Caja Menor Taller" required="" type="text"/>
@@ -3830,7 +3835,7 @@ Volver al Inicio de Sesión
 <label class="font-label text-label-md text-light-on-surface font-medium" for="acct-number">Número de cuenta o Celular</label>
 <input class="rounded border border-light-outline-variant bg-light-surface text-light-on-surface px-3 py-2 font-mono text-mono-md focus:border-light-primary" id="acct-number" placeholder="Ej. 312 458 9034 o 031-884920-11" type="text"/>
 </div>
-<div class="flex flex-col gap-1">
+<div class="flex flex-col gap-1" id="acct-balance-wrap">
 <label class="font-label text-label-md text-light-on-surface font-semibold" for="acct-balance">Saldo inicial (COP) *</label>
 <input class="rounded border-2 border-light-primary bg-light-surface text-light-on-surface px-3 py-2 font-mono text-mono-md font-bold focus:border-light-primary" id="acct-balance" min="0" required="" step="10000" type="number" value="0"/>
 </div>
@@ -3841,7 +3846,7 @@ Volver al Inicio de Sesión
 </div>
 <div class="flex items-center justify-end gap-gutter-sm pt-gutter-xs border-t border-light-outline-variant">
 <button class="px-gutter-md py-2 rounded border border-light-outline-variant font-label text-label-md text-light-on-surface hover:bg-light-surface-container-low" id="cancel-account-modal-btn" type="button">Cancelar</button>
-<button class="px-gutter-md py-2 rounded bg-light-primary text-light-on-primary font-label text-label-md hover:bg-light-primary-container shadow-sm" type="submit">Crear Cuenta</button>
+<button class="px-gutter-md py-2 rounded bg-light-primary text-light-on-primary font-label text-label-md hover:bg-light-primary-container shadow-sm" id="acct-submit-btn" type="submit">Crear Cuenta</button>
 </div>
 </form>
 </div>
@@ -3963,6 +3968,110 @@ Guardar Cambios de Tiempos
 </div>
 </div>
 </div>
+<!-- MODAL: Gestión de Categorías Independientes (Gastos vs. Ingresos) -->
+<div aria-modal="true" class="fixed inset-0 z-[60] bg-light-scrim/45 hidden items-center justify-center p-gutter-md backdrop-blur-[2px]" id="categories-modal" role="dialog">
+<div class="bg-white border border-light-outline-variant rounded-2xl w-full max-w-lg p-gutter-lg flex flex-col gap-gutter-md max-h-[88vh] overflow-y-auto shadow-2xl">
+<header class="flex items-center justify-between gap-gutter-sm border-b border-light-outline-variant pb-gutter-sm">
+<div class="flex items-center gap-2.5">
+<span class="mc-kpi-icon-box"><img alt="" aria-hidden="true" class="w-full h-full mc-icon-img" src="assets/icons/filtros.png?v=6"/></span>
+<div>
+<h2 class="font-headline text-headline-sm text-light-on-surface font-bold">Categorías de Gastos e Ingresos</h2>
+<p class="font-body text-body-sm text-light-on-surface-variant">Separadas para evitar mezclar categorías por error</p>
+</div>
+</div>
+<button aria-label="Cerrar modal" class="inline-flex items-center justify-center w-8 h-8 rounded-lg text-light-on-surface-variant hover:bg-light-surface-container-low" id="close-categories-modal-btn" type="button">
+<i class="ti ti-x text-[20px]"></i>
+</button>
+</header>
+<div class="flex items-center gap-1.5 bg-light-surface-container-low p-1 rounded-xl border border-light-outline-variant" role="tablist">
+<button class="cat-kind-tab flex-1 py-2 rounded-lg font-label text-label-md bg-white text-light-on-surface font-bold shadow-xs transition" data-cat-kind="expense" type="button">💸 Categorías de Gastos</button>
+<button class="cat-kind-tab flex-1 py-2 rounded-lg font-label text-label-md text-light-on-surface-variant hover:text-light-on-surface font-medium transition" data-cat-kind="income" type="button">💰 Categorías de Ingresos</button>
+</div>
+<form class="flex items-center gap-2" id="add-category-form" novalidate>
+<input class="flex-1 rounded-xl border border-light-outline-variant bg-light-surface px-3 py-2 font-body text-body-md text-light-on-surface focus:bg-white focus:border-light-primary" id="new-category-name" placeholder="Nueva categoría (ej. Peajes, Bono conductor...)" type="text"/>
+<button class="px-4 py-2 rounded-xl bg-light-primary text-white font-label text-label-md font-semibold hover:bg-light-primary-container shadow-xs whitespace-nowrap" type="submit">Agregar</button>
+</form>
+<div class="divide-y divide-light-outline-variant border border-light-outline-variant rounded-xl overflow-hidden max-h-72 overflow-y-auto" id="categories-list-body">
+</div>
+<div class="flex justify-end pt-1">
+<button class="px-4 py-2 rounded-xl border border-light-outline-variant bg-white text-light-on-surface font-label text-label-md hover:bg-light-surface-container-low" id="done-categories-modal-btn" type="button">Listo</button>
+</div>
+</div>
+</div>
+
+<!-- MODAL: Editar Movimiento Financiero (Solo Administrador / Permiso Edición) -->
+<div aria-modal="true" class="fixed inset-0 z-[60] bg-light-scrim/45 hidden items-center justify-center p-gutter-md backdrop-blur-[2px]" id="edit-tx-modal" role="dialog">
+<div class="bg-white border border-light-outline-variant rounded-2xl w-full max-w-lg p-gutter-lg flex flex-col gap-gutter-md max-h-[92vh] overflow-y-auto shadow-2xl">
+<header class="flex items-center justify-between gap-gutter-sm border-b border-light-outline-variant pb-gutter-sm">
+<div class="flex items-center gap-2.5">
+<span class="mc-kpi-icon-box"><img alt="" aria-hidden="true" class="w-full h-full mc-icon-img" src="assets/icons/editar.png?v=6"/></span>
+<div>
+<h2 class="font-headline text-headline-sm text-light-on-surface font-bold">Editar Movimiento Contable</h2>
+<p class="font-body text-body-sm text-light-on-surface-variant">Corrige monto, cuenta, categoría o fecha; los saldos se recalculan solos</p>
+</div>
+</div>
+<button aria-label="Cerrar modal" class="inline-flex items-center justify-center w-8 h-8 rounded-lg text-light-on-surface-variant hover:bg-light-surface-container-low" id="close-edit-tx-modal-btn" type="button">
+<i class="ti ti-x text-[20px]"></i>
+</button>
+</header>
+<form class="flex flex-col gap-gutter-md" id="edit-tx-form" novalidate>
+<input id="edit-tx-id" type="hidden" value=""/>
+<div class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm">
+<label class="flex flex-col gap-1">
+<span class="font-label text-label-md text-light-on-surface font-semibold">Tipo de movimiento *</span>
+<select class="rounded-xl border border-light-outline-variant bg-light-surface px-3 py-2 font-body text-body-md text-light-on-surface" id="edit-tx-type">
+<option value="expense">Gasto / Egreso</option>
+<option value="income">Ingreso / Tarifa</option>
+<option value="transfer">Transferencia entre cuentas</option>
+</select>
+</label>
+<label class="flex flex-col gap-1">
+<span class="font-label text-label-md text-light-on-surface font-semibold">Fecha *</span>
+<input class="rounded-xl border border-light-outline-variant bg-light-surface px-3 py-2 font-mono text-mono-md text-light-on-surface" id="edit-tx-date" type="date"/>
+</label>
+</div>
+<div class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm" id="edit-tx-single-acct-wrap">
+<label class="flex flex-col gap-1">
+<span class="font-label text-label-md text-light-on-surface font-semibold">Cuenta *</span>
+<select class="rounded-xl border border-light-outline-variant bg-light-surface px-3 py-2 font-body text-body-md text-light-on-surface" id="edit-tx-account"></select>
+</label>
+<label class="flex flex-col gap-1" id="edit-tx-cat-wrap">
+<span class="font-label text-label-md text-light-on-surface font-semibold">Categoría *</span>
+<select class="rounded-xl border border-light-outline-variant bg-light-surface px-3 py-2 font-body text-body-md text-light-on-surface" id="edit-tx-category"></select>
+</label>
+</div>
+<div class="hidden grid-cols-1 sm:grid-cols-2 gap-gutter-sm" id="edit-tx-transfer-accts-wrap">
+<label class="flex flex-col gap-1">
+<span class="font-label text-label-md text-light-on-surface font-semibold">Cuenta origen *</span>
+<select class="rounded-xl border border-light-outline-variant bg-light-surface px-3 py-2 font-body text-body-md text-light-on-surface" id="edit-tx-from-account"></select>
+</label>
+<label class="flex flex-col gap-1">
+<span class="font-label text-label-md text-light-on-surface font-semibold">Cuenta destino *</span>
+<select class="rounded-xl border border-light-outline-variant bg-light-surface px-3 py-2 font-body text-body-md text-light-on-surface" id="edit-tx-to-account"></select>
+</label>
+</div>
+<div class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm">
+<label class="flex flex-col gap-1">
+<span class="font-label text-label-md text-light-on-surface font-semibold">Monto (COP) *</span>
+<input class="rounded-xl border-2 border-light-primary bg-light-surface px-3 py-2 font-mono text-mono-md font-bold text-light-on-surface" id="edit-tx-amount" min="1" step="1000" type="number"/>
+</label>
+<label class="flex flex-col gap-1">
+<span class="font-label text-label-md text-light-on-surface font-semibold">Motocarro asociado</span>
+<select class="rounded-xl border border-light-outline-variant bg-light-surface px-3 py-2 font-mono text-mono-md text-light-on-surface" id="edit-tx-plate"></select>
+</label>
+</div>
+<label class="flex flex-col gap-1">
+<span class="font-label text-label-md text-light-on-surface font-semibold">Concepto / Observación *</span>
+<input class="rounded-xl border border-light-outline-variant bg-light-surface px-3 py-2 font-body text-body-md text-light-on-surface" id="edit-tx-concept" placeholder="Concepto del movimiento" type="text"/>
+</label>
+<div class="flex items-center justify-end gap-gutter-sm pt-2 border-t border-light-outline-variant">
+<button class="px-4 py-2 rounded-xl border border-light-outline-variant bg-white text-light-on-surface font-label text-label-md hover:bg-light-surface-container-low" id="cancel-edit-tx-btn" type="button">Cancelar</button>
+<button class="px-5 py-2 rounded-xl bg-light-primary text-white font-label text-label-md font-semibold hover:bg-light-primary-container shadow-sm" type="submit">Guardar cambios</button>
+</div>
+</form>
+</div>
+</div>
+
 <!-- Centered Branded Confirm / Prompt Modal (Reemplaza confirm() y prompt() nativos) -->
 <div aria-modal="true" class="fixed inset-0 z-[260] hidden items-center justify-center p-4 bg-[#041F17]/45 backdrop-blur-[3px]" id="mc-confirm-backdrop" role="dialog">
 <div class="w-full max-w-md bg-white rounded-2xl border border-[#DCEAE4] shadow-2xl overflow-hidden animate-[fadeIn_160ms_ease-out]" id="mc-confirm-card">
@@ -3987,8 +4096,8 @@ Guardar Cambios de Tiempos
 </div>
 </div>
 </div>
-<script src="firebase_manager.js?v=5"></script>
+<script src="firebase_manager.js?v=6"></script>
 <!-- Views Logic Scripts -->
-<script src="app.js?v=5"></script>
+<script src="app.js?v=6"></script>
 </body>
 </html>

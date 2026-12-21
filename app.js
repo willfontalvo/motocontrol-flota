@@ -5196,9 +5196,16 @@
               </span>
             </td>
             <td class="px-gutter-md py-3 text-right whitespace-nowrap">
-              <button type="button" class="delete-tx-btn inline-flex items-center p-1 rounded text-red-500 hover:text-red-700 hover:bg-red-50 transition" data-id="${escapeHtml(t.id)}" title="Eliminar movimiento">
-                <i class="ti ti-trash text-[16px]"></i>
-              </button>
+              <div class="inline-flex items-center gap-1 justify-end">
+                ${(!window.AuthManager || window.AuthManager.can('edit')) ? `
+                <button type="button" class="edit-tx-btn inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-label font-semibold text-light-primary hover:bg-light-primary/10 transition" data-id="${escapeHtml(t.id)}" title="Editar movimiento">
+                  <img src="assets/icons/editar.png?v=6" alt="" aria-hidden="true" class="w-4 h-4 mc-icon-img"/>
+                  <span>Editar</span>
+                </button>` : ''}
+                <button type="button" class="delete-tx-btn inline-flex items-center p-1 rounded-lg text-red-500 hover:text-red-700 hover:bg-red-50 transition" data-id="${escapeHtml(t.id)}" title="Eliminar movimiento">
+                  <img src="assets/icons/eliminar.png?v=6" alt="" aria-hidden="true" class="w-4 h-4 mc-icon-img"/>
+                </button>
+              </div>
             </td>
           `;
           ledgerBody.appendChild(tr);
@@ -5222,6 +5229,9 @@
           </tr>
         `;
       } else {
+        ledgerBody.querySelectorAll('.edit-tx-btn').forEach(btn => {
+          btn.addEventListener('click', () => openEditTxModal(btn.dataset.id));
+        });
         ledgerBody.querySelectorAll('.delete-tx-btn').forEach(btn => {
           btn.addEventListener('click', async () => {
             if (await showMotoConfirm('¿Seguro que deseas eliminar este movimiento contable? El saldo de la cuenta se recalculará automáticamente.', { title: 'Eliminar movimiento' })) {
@@ -5320,13 +5330,25 @@
             <span class="font-body text-body-sm text-success tabular-nums font-medium">+$ ${inc.toLocaleString('es-CO')}</span>
             <span class="font-body text-body-sm text-light-error tabular-nums font-medium">-$ ${exp.toLocaleString('es-CO')}</span>
           </footer>
-          <div class="pt-2 flex justify-end">
+          <div class="pt-2 flex items-center justify-end gap-2">
+            <button type="button" class="btn-edit-account inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold bg-[#EEF8F4] text-light-primary border border-[#CBE7DB] hover:bg-[#DEF3EA] transition" data-account-name="${escapeHtml(acc.name)}">
+              <img src="assets/icons/editar.png?v=6" alt="" aria-hidden="true" class="w-3.5 h-3.5 mc-icon-img"/> Editar cuenta
+            </button>
             <button type="button" class="btn-delete-account inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-bold bg-red-50 text-red-600 border border-red-200 hover:bg-red-100 transition" data-account-name="${escapeHtml(acc.name)}">
-              <img src="assets/icons/eliminar.png?v=3" alt="" aria-hidden="true" class="w-3.5 h-3.5 mc-icon-img"/> Eliminar cuenta
+              <img src="assets/icons/eliminar.png?v=6" alt="" aria-hidden="true" class="w-3.5 h-3.5 mc-icon-img"/> Eliminar cuenta
             </button>
           </div>
         `;
         grid.appendChild(card);
+      });
+
+      // Listeners de botones Editar cuenta
+      grid.querySelectorAll('.btn-edit-account').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const accName = btn.dataset.accountName;
+          const accObj = accountsList.find(a => a.name.toLowerCase() === String(accName || '').toLowerCase());
+          if (accObj) toggleNewAccountModal(true, accObj);
+        });
       });
 
       // Listeners de botones Eliminar cuenta
@@ -5348,20 +5370,59 @@
       applyRolePermissions();
     }
 
-    // Modal para Crear Nueva Cuenta Bancaria / Billetera / Caja
+    // Modal para Crear / Editar Cuenta Bancaria / Billetera / Caja
     const newAccountModal = document.getElementById('new-account-modal');
-    function toggleNewAccountModal(show) {
+    function toggleNewAccountModal(show, editAcc = null) {
       if (!newAccountModal) return;
+      const origInp = document.getElementById('acct-edit-original-name');
+      const titleEl = document.getElementById('account-modal-title');
+      const subEl = document.getElementById('account-modal-subtitle');
+      const submitBtn = document.getElementById('acct-submit-btn');
+      const balWrap = document.getElementById('acct-balance-wrap');
+      const nameInp = document.getElementById('acct-name');
+      const typeSel = document.getElementById('acct-type');
+      const bankInp = document.getElementById('acct-bank');
+      const numInp = document.getElementById('acct-number');
+      const balInp = document.getElementById('acct-balance');
+      const descInp = document.getElementById('acct-desc');
+
+      if (show) {
+        if (editAcc) {
+          if (origInp) origInp.value = editAcc.name || '';
+          if (titleEl) titleEl.textContent = `Editar Cuenta: ${editAcc.name}`;
+          if (subEl) subEl.textContent = 'Actualiza nombre, banco, número de cuenta o descripción sin perder movimientos';
+          if (submitBtn) submitBtn.textContent = 'Guardar Cambios';
+          if (balWrap) balWrap.classList.add('hidden');
+          if (nameInp) nameInp.value = editAcc.name || '';
+          if (typeSel) typeSel.value = editAcc.type || 'Bancaria';
+          if (bankInp) bankInp.value = editAcc.bank || '';
+          if (numInp) numInp.value = (editAcc.number && editAcc.number !== 'Sin número') ? editAcc.number : '';
+          if (descInp) descInp.value = editAcc.description || '';
+        } else {
+          if (origInp) origInp.value = '';
+          if (titleEl) titleEl.textContent = 'Crear Nueva Cuenta';
+          if (subEl) subEl.textContent = 'Alta de cuenta bancaria, billetera virtual o caja de efectivo';
+          if (submitBtn) submitBtn.textContent = 'Crear Cuenta';
+          if (balWrap) balWrap.classList.remove('hidden');
+          if (nameInp) nameInp.value = '';
+          if (typeSel) typeSel.value = 'Bancaria';
+          if (bankInp) bankInp.value = '';
+          if (numInp) numInp.value = '';
+          if (balInp) balInp.value = 0;
+          if (descInp) descInp.value = '';
+        }
+      }
+
       newAccountModal.classList.toggle('hidden', !show);
       newAccountModal.classList.toggle('flex', show);
       if (show) {
-        document.getElementById('acct-name')?.focus();
+        nameInp?.focus();
       }
     }
 
     document.getElementById('open-account-modal-btn')?.addEventListener('click', (e) => {
       e.preventDefault();
-      toggleNewAccountModal(true);
+      toggleNewAccountModal(true, null);
     });
     document.getElementById('close-account-modal-btn')?.addEventListener('click', () => toggleNewAccountModal(false));
     document.getElementById('cancel-account-modal-btn')?.addEventListener('click', () => toggleNewAccountModal(false));
@@ -5370,6 +5431,7 @@
     if (newAccountForm) {
       newAccountForm.addEventListener('submit', (e) => {
         e.preventDefault();
+        const originalName = document.getElementById('acct-edit-original-name')?.value.trim() || '';
         const name = document.getElementById('acct-name')?.value.trim();
         const type = document.getElementById('acct-type')?.value;
         const bank = document.getElementById('acct-bank')?.value.trim();
@@ -5378,18 +5440,34 @@
         const desc = document.getElementById('acct-desc')?.value.trim();
 
         if (!name) {
-          alert('Por favor ingresa el nombre de la cuenta.');
+          alert('⚠️ Por favor ingresa el nombre de la cuenta.');
           return;
         }
+
+        if (originalName && MotoData.updateAccount) {
+          const res = MotoData.updateAccount(originalName, { name, type, bank, number, description: desc });
+          if (!res.success) {
+            alert('⚠️ ' + res.message);
+            return;
+          }
+          toggleNewAccountModal(false);
+          newAccountForm.reset();
+          renderAccountsCards();
+          populateDynamicSelects();
+          renderLedgerTable();
+          alert(`¡Cuenta "${name}" actualizada correctamente!`);
+          return;
+        }
+
         if (!Number.isFinite(balance) || balance < 0) {
-          alert('El saldo inicial debe ser un número mayor o igual a 0.');
+          alert('⚠️ El saldo inicial debe ser un número mayor o igual a 0.');
           return;
         }
 
         if (MotoData.addAccount) {
           const res = MotoData.addAccount({ name, type, bank, number, balance, description: desc });
           if (!res.success) {
-            alert(res.message);
+            alert('⚠️ ' + res.message);
             return;
           }
         }
@@ -5403,9 +5481,306 @@
       });
     }
 
+    // --- Modal Editar Movimiento Contable (Admin / Permiso Edición) ---
+    const editTxModal = document.getElementById('edit-tx-modal');
+    const editTxTypeSel = document.getElementById('edit-tx-type');
+    const editTxSingleWrap = document.getElementById('edit-tx-single-acct-wrap');
+    const editTxTransferWrap = document.getElementById('edit-tx-transfer-accts-wrap');
+    const editTxCatSel = document.getElementById('edit-tx-category');
+
+    function populateCatDropdown(selectEl, kind, preferredValue = '') {
+      if (!selectEl) return;
+      const cats = (MotoData.getCategories)
+        ? MotoData.getCategories(kind === 'income' ? 'income' : 'expense')
+        : (kind === 'income'
+          ? ['Recaudo tarifa diaria', 'Abono deuda / Cuota', 'Venta de motocarro', 'Ingreso adicional / Otros', 'Apertura de cuenta']
+          : ['Combustible / Tanqueo', 'Mantenimiento / Taller', 'Compra de repuestos', 'SOAT / Tecnomecánica', 'Gasto administrativo']);
+      selectEl.innerHTML = '';
+      cats.forEach(c => {
+        const opt = document.createElement('option');
+        opt.value = c;
+        opt.textContent = c;
+        selectEl.appendChild(opt);
+      });
+      if (preferredValue) {
+        const match = cats.find(c => c.toLowerCase() === preferredValue.toLowerCase());
+        if (match) {
+          selectEl.value = match;
+        } else {
+          const customOpt = document.createElement('option');
+          customOpt.value = preferredValue;
+          customOpt.textContent = preferredValue;
+          selectEl.appendChild(customOpt);
+          selectEl.value = preferredValue;
+        }
+      }
+    }
+
+    function syncEditTxTypeUI(preferredCategory = '') {
+      const tVal = editTxTypeSel?.value || 'expense';
+      const isTransf = tVal === 'transfer';
+      if (editTxSingleWrap) editTxSingleWrap.classList.toggle('hidden', isTransf);
+      if (editTxTransferWrap) {
+        editTxTransferWrap.classList.toggle('hidden', !isTransf);
+        editTxTransferWrap.classList.toggle('grid', isTransf);
+      }
+      if (!isTransf) {
+        populateCatDropdown(editTxCatSel, tVal === 'income' ? 'income' : 'expense', preferredCategory);
+      }
+    }
+
+    editTxTypeSel?.addEventListener('change', () => syncEditTxTypeUI(''));
+
+    function openEditTxModal(txId) {
+      if (!editTxModal) return;
+      if (window.AuthManager && !window.AuthManager.can('edit')) {
+        alert('⚠️ Solo el Administrador o usuarios con permiso de edición pueden editar movimientos.');
+        return;
+      }
+      const txs = MotoData.getTransactions ? MotoData.getTransactions() : [];
+      const tx = txs.find(t => t.id === txId);
+      if (!tx) return;
+
+      const accounts = MotoData.getAccounts ? MotoData.getAccounts() : [];
+      const vehicles = MotoData.getVehicles ? MotoData.getVehicles() : [];
+
+      const fillAcctSelect = (sel, val) => {
+        if (!sel) return;
+        sel.innerHTML = '';
+        accounts.forEach(a => {
+          const o = document.createElement('option');
+          o.value = a.name;
+          o.textContent = `${a.name} (${a.type || 'Cuenta'})`;
+          sel.appendChild(o);
+        });
+        if (val) {
+          const found = accounts.find(a => a.name.toLowerCase() === String(val).toLowerCase());
+          if (found) sel.value = found.name;
+        }
+      };
+
+      const isTransf = MotoData.isTransferTx ? MotoData.isTransferTx(tx) : (tx.type === 'transfer' || tx.category === 'Transferencia');
+      document.getElementById('edit-tx-id').value = tx.id;
+      if (editTxTypeSel) editTxTypeSel.value = isTransf ? 'transfer' : (tx.type === 'income' ? 'income' : 'expense');
+      const dateInp = document.getElementById('edit-tx-date');
+      if (dateInp) dateInp.value = tx.date || getTodayISO();
+      const amtInp = document.getElementById('edit-tx-amount');
+      if (amtInp) amtInp.value = Number(tx.amount || 0);
+      const conceptInp = document.getElementById('edit-tx-concept');
+      if (conceptInp) conceptInp.value = tx.concept || '';
+
+      fillAcctSelect(document.getElementById('edit-tx-account'), tx.account);
+      fillAcctSelect(document.getElementById('edit-tx-from-account'), tx.fromAccount);
+      fillAcctSelect(document.getElementById('edit-tx-to-account'), tx.toAccount);
+
+      const plateSel = document.getElementById('edit-tx-plate');
+      if (plateSel) {
+        plateSel.innerHTML = '<option value="General">General / Flota</option><option value="Entre cuentas">Entre cuentas</option>';
+        vehicles.forEach(v => {
+          const o = document.createElement('option');
+          o.value = v.plate;
+          o.textContent = `${v.plate} (${v.color || 'Azul'} — ${v.driver || 'Sin conductor'})`;
+          plateSel.appendChild(o);
+        });
+        plateSel.value = tx.plate || 'General';
+      }
+
+      syncEditTxTypeUI(tx.category || '');
+      editTxModal.classList.remove('hidden');
+      editTxModal.classList.add('flex');
+    }
+
+    function closeEditTxModal() {
+      if (!editTxModal) return;
+      editTxModal.classList.add('hidden');
+      editTxModal.classList.remove('flex');
+    }
+
+    document.getElementById('close-edit-tx-modal-btn')?.addEventListener('click', closeEditTxModal);
+    document.getElementById('cancel-edit-tx-btn')?.addEventListener('click', closeEditTxModal);
+
+    document.getElementById('edit-tx-form')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const id = document.getElementById('edit-tx-id')?.value;
+      const type = document.getElementById('edit-tx-type')?.value || 'expense';
+      const date = document.getElementById('edit-tx-date')?.value || getTodayISO();
+      const amount = Number(document.getElementById('edit-tx-amount')?.value || 0);
+      const concept = document.getElementById('edit-tx-concept')?.value.trim() || '';
+      const plate = document.getElementById('edit-tx-plate')?.value || 'General';
+      const vehicles = MotoData.getVehicles ? MotoData.getVehicles() : [];
+      const matchedVeh = vehicles.find(v => v.plate === plate);
+
+      const payload = {
+        type,
+        date,
+        amount,
+        concept,
+        plate,
+        driver: matchedVeh ? (matchedVeh.driver || '') : ''
+      };
+
+      if (type === 'transfer') {
+        payload.fromAccount = document.getElementById('edit-tx-from-account')?.value || '';
+        payload.toAccount = document.getElementById('edit-tx-to-account')?.value || '';
+      } else {
+        payload.account = document.getElementById('edit-tx-account')?.value || '';
+        payload.category = document.getElementById('edit-tx-category')?.value || '';
+      }
+
+      const res = MotoData.updateTransaction ? MotoData.updateTransaction(id, payload) : { success: false, message: 'Función no disponible.' };
+      if (!res.success) {
+        alert('⚠️ ' + res.message);
+        return;
+      }
+      closeEditTxModal();
+      renderLedgerTable();
+      renderAccountsCards();
+      window.dispatchEvent(new CustomEvent('motocontrol-data-updated'));
+      alert('Movimiento actualizado y saldos recalculados correctamente.');
+    });
+
+    // --- Modal de Gestión de Categorías Independientes (Gastos vs. Ingresos) ---
+    const catModal = document.getElementById('categories-modal');
+    const catListBody = document.getElementById('categories-list-body');
+    let activeCatKind = 'expense';
+
+    function refreshFilterCategoryDropdown() {
+      const fCat = document.getElementById('filter-category');
+      if (!fCat || !MotoData.getCategories) return;
+      const cur = fCat.value || 'all';
+      const expCats = MotoData.getCategories('expense');
+      const incCats = MotoData.getCategories('income');
+      fCat.innerHTML = '<option value="all">Todas las categorías</option>';
+      const gExp = document.createElement('optgroup');
+      gExp.label = '💸 Gastos / Egresos';
+      expCats.forEach(c => {
+        const o = document.createElement('option');
+        o.value = c;
+        o.textContent = c;
+        gExp.appendChild(o);
+      });
+      fCat.appendChild(gExp);
+      const gInc = document.createElement('optgroup');
+      gInc.label = '💰 Ingresos';
+      incCats.forEach(c => {
+        const o = document.createElement('option');
+        o.value = c;
+        o.textContent = c;
+        gInc.appendChild(o);
+      });
+      fCat.appendChild(gInc);
+      const tOpt = document.createElement('option');
+      tOpt.value = 'Transferencia';
+      tOpt.textContent = '⇄ Transferencias entre cuentas';
+      fCat.appendChild(tOpt);
+      if (Array.from(fCat.options).some(o => o.value === cur)) fCat.value = cur;
+    }
+
+    function renderCategoriesModalList() {
+      if (!catListBody || !MotoData.getCategories) return;
+      const list = MotoData.getCategories(activeCatKind);
+      catListBody.innerHTML = '';
+      list.forEach(catName => {
+        const row = document.createElement('div');
+        row.className = 'flex items-center justify-between gap-2 px-3.5 py-2.5 bg-white hover:bg-light-surface-container-low transition-colors';
+        row.innerHTML = `
+          <span class="font-body text-body-md text-light-on-surface font-medium truncate">${escapeHtml(catName)}</span>
+          <div class="inline-flex items-center gap-1 shrink-0">
+            <button type="button" class="btn-rename-cat inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-label font-semibold text-light-primary hover:bg-light-primary/10 transition" data-cat="${escapeHtml(catName)}">
+              <img src="assets/icons/editar.png?v=6" alt="" aria-hidden="true" class="w-3.5 h-3.5 mc-icon-img"/> Editar
+            </button>
+            <button type="button" class="btn-del-cat inline-flex items-center p-1 rounded-lg text-red-500 hover:bg-red-50 transition" data-cat="${escapeHtml(catName)}" title="Eliminar categoría">
+              <img src="assets/icons/eliminar.png?v=6" alt="" aria-hidden="true" class="w-3.5 h-3.5 mc-icon-img"/>
+            </button>
+          </div>
+        `;
+        catListBody.appendChild(row);
+      });
+
+      catListBody.querySelectorAll('.btn-rename-cat').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const oldName = btn.dataset.cat;
+          const newName = await showMotoPrompt(`Editar nombre de la categoría (${activeCatKind === 'income' ? 'Ingresos' : 'Gastos'}):`, oldName, {
+            title: 'Editar categoría',
+            confirmText: 'Guardar'
+          });
+          if (!newName || newName.trim() === oldName) return;
+          const res = MotoData.renameCategory(activeCatKind, oldName, newName.trim());
+          if (!res.success) { alert('⚠️ ' + res.message); return; }
+          renderCategoriesModalList();
+          refreshFilterCategoryDropdown();
+          window.dispatchEvent(new CustomEvent('motocontrol-categories-updated'));
+          showMotoToast(`Categoría actualizada a "${newName.trim()}".`, 'success');
+        });
+      });
+
+      catListBody.querySelectorAll('.btn-del-cat').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const name = btn.dataset.cat;
+          if (!(await showMotoConfirm(`¿Seguro que deseas eliminar la categoría "${name}"?`, { title: 'Eliminar categoría' }))) return;
+          const res = MotoData.deleteCategory(activeCatKind, name);
+          if (!res.success) { alert('⚠️ ' + res.message); return; }
+          renderCategoriesModalList();
+          refreshFilterCategoryDropdown();
+          window.dispatchEvent(new CustomEvent('motocontrol-categories-updated'));
+          showMotoToast(`Categoría "${name}" eliminada.`, 'success');
+        });
+      });
+    }
+
+    function openCategoriesModal(kind = null) {
+      if (!catModal) return;
+      if (kind === 'income' || kind === 'expense') activeCatKind = kind;
+      document.querySelectorAll('.cat-kind-tab').forEach(t => {
+        const active = t.dataset.catKind === activeCatKind;
+        t.className = active
+          ? 'cat-kind-tab flex-1 py-2 rounded-lg font-label text-label-md bg-white text-light-on-surface font-bold shadow-xs transition'
+          : 'cat-kind-tab flex-1 py-2 rounded-lg font-label text-label-md text-light-on-surface-variant hover:text-light-on-surface font-medium transition';
+      });
+      renderCategoriesModalList();
+      catModal.classList.remove('hidden');
+      catModal.classList.add('flex');
+    }
+
+    function closeCategoriesModal() {
+      if (!catModal) return;
+      catModal.classList.add('hidden');
+      catModal.classList.remove('flex');
+    }
+
+    document.querySelectorAll('.btn-open-categories-modal').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const tipoRadio = document.querySelector('input[name="movTipo"]:checked') || document.querySelector('input[name="tipo-movimiento"]:checked');
+        const defaultKind = (tipoRadio && tipoRadio.value.toLowerCase().includes('ingreso')) ? 'income' : 'expense';
+        openCategoriesModal(defaultKind);
+      });
+    });
+    document.getElementById('close-categories-modal-btn')?.addEventListener('click', closeCategoriesModal);
+    document.getElementById('done-categories-modal-btn')?.addEventListener('click', closeCategoriesModal);
+
+    document.querySelectorAll('.cat-kind-tab').forEach(tab => {
+      tab.addEventListener('click', () => openCategoriesModal(tab.dataset.catKind));
+    });
+
+    document.getElementById('add-category-form')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const inp = document.getElementById('new-category-name');
+      const val = inp?.value.trim() || '';
+      if (!val) { alert('⚠️ Escribe el nombre de la nueva categoría.'); return; }
+      const res = MotoData.addCategory(activeCatKind, val);
+      if (!res.success) { alert('⚠️ ' + res.message); return; }
+      if (inp) inp.value = '';
+      renderCategoriesModalList();
+      refreshFilterCategoryDropdown();
+      window.dispatchEvent(new CustomEvent('motocontrol-categories-updated'));
+      showMotoToast(`Categoría "${val}" agregada a ${activeCatKind === 'income' ? 'Ingresos' : 'Gastos'}.`, 'success');
+    });
+
+    refreshFilterCategoryDropdown();
     renderAccountsCards();
     renderLedgerTable();
     window.addEventListener('motocontrol-data-updated', () => {
+      refreshFilterCategoryDropdown();
       renderAccountsCards();
       renderLedgerTable();
     });
@@ -6242,9 +6617,12 @@
 
     const cuentaDestinoWrap = document.getElementById('cuenta-destino-wrap');
     const movCategoriaWrap = document.getElementById('mov-categoria-wrap');
+    const movCategoriaSel = document.getElementById('mov-categoria');
     function updateMovTipoUI() {
       const tipoRadio = document.querySelector('input[name="movTipo"]:checked') || document.querySelector('input[name="tipo-movimiento"]:checked');
-      const isTransf = tipoRadio ? tipoRadio.value.toLowerCase().includes('transferencia') : false;
+      const tipoVal = tipoRadio ? tipoRadio.value.toLowerCase() : 'gasto';
+      const isTransf = tipoVal.includes('transferencia');
+      const isIncome = tipoVal.includes('ingreso');
       if (cuentaDestinoWrap) {
         cuentaDestinoWrap.classList.toggle('hidden', !isTransf);
         cuentaDestinoWrap.classList.toggle('flex', isTransf);
@@ -6253,10 +6631,29 @@
         movCategoriaWrap.classList.toggle('hidden', isTransf);
         movCategoriaWrap.classList.toggle('flex', !isTransf);
       }
+      if (!isTransf && movCategoriaSel) {
+        const kind = isIncome ? 'income' : 'expense';
+        const cats = (MotoData.getCategories)
+          ? MotoData.getCategories(kind)
+          : (isIncome
+            ? ['Recaudo tarifa diaria', 'Abono deuda / Cuota', 'Venta de motocarro', 'Ingreso adicional / Otros', 'Apertura de cuenta']
+            : ['Combustible / Tanqueo', 'Mantenimiento / Taller', 'Compra de repuestos', 'SOAT / Tecnomecánica', 'Gasto administrativo']);
+        const prev = movCategoriaSel.value;
+        movCategoriaSel.innerHTML = '';
+        cats.forEach(c => {
+          const opt = document.createElement('option');
+          opt.value = c;
+          opt.textContent = c;
+          movCategoriaSel.appendChild(opt);
+        });
+        if (cats.includes(prev)) movCategoriaSel.value = prev;
+      }
     }
     document.querySelectorAll('input[name="movTipo"], input[name="tipo-movimiento"]').forEach(r => {
       r.addEventListener('change', updateMovTipoUI);
     });
+    window.addEventListener('motocontrol-categories-updated', updateMovTipoUI);
+    window.addEventListener('motocontrol-data-updated', updateMovTipoUI);
     updateMovTipoUI();
 
     const formMovimiento = document.getElementById('mov-form') || document.getElementById('form-movimiento');

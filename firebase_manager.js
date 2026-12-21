@@ -1159,6 +1159,60 @@ window.MotoData = {
     return { success: true, record };
   },
 
+  updateTransaction(id, updates) {
+    const chk = this.canDo('edit');
+    if (!chk.ok) return { success: false, message: chk.message };
+    const data = this.getCleanData();
+    const tx = (data.transactions || []).find(t => t.id === id);
+    if (!tx) return { success: false, message: 'Movimiento no encontrado.' };
+
+    const amt = Number(updates.amount);
+    if (!Number.isFinite(amt) || amt <= 0) {
+      return { success: false, message: 'El monto del movimiento debe ser mayor a 0.' };
+    }
+
+    const oldSummary = `${tx.type} | ${tx.account || '-'} | $${Number(tx.amount || 0).toLocaleString('es-CO')}`;
+    const actor = this.getActor();
+    const newType = updates.type || tx.type || 'expense';
+
+    if (newType === 'transfer') {
+      const fromName = String(updates.fromAccount || '').trim();
+      const toName = String(updates.toAccount || '').trim();
+      if (!fromName || !toName || fromName.toLowerCase() === toName.toLowerCase()) {
+        return { success: false, message: 'Selecciona cuenta origen y destino distintas para la transferencia.' };
+      }
+      tx.type = 'transfer';
+      tx.category = 'Transferencia';
+      tx.fromAccount = fromName;
+      tx.toAccount = toName;
+      tx.account = `${fromName} → ${toName}`;
+    } else {
+      const acctName = String(updates.account || '').trim();
+      if (!acctName) {
+        return { success: false, message: 'Selecciona la cuenta bancaria o caja.' };
+      }
+      tx.type = newType;
+      tx.account = acctName;
+      delete tx.fromAccount;
+      delete tx.toAccount;
+      tx.category = String(updates.category || (newType === 'income' ? 'Recaudo tarifa diaria' : 'Gasto administrativo')).trim();
+    }
+
+    tx.amount = amt;
+    tx.date = updates.date || tx.date || this.getTodayLocalISO();
+    tx.concept = String(updates.concept || tx.concept || '').trim() || tx.category;
+    if (updates.plate !== undefined) tx.plate = updates.plate || 'General';
+    if (updates.driver !== undefined) tx.driver = updates.driver || '';
+    tx.updatedBy = actor.name;
+    tx.lastUpdated = new Date().toISOString();
+
+    this.reconcileAccountBalances(false);
+    const newSummary = `${tx.type} | ${tx.account || '-'} | $${amt.toLocaleString('es-CO')}`;
+    this.logAudit('Edición', 'Gastos y Cuentas', `Editó movimiento "${tx.concept}" (${oldSummary} → ${newSummary})`, true);
+    this.persist();
+    return { success: true, transaction: tx };
+  },
+
   deleteTransaction(id) {
     const chk = this.canDo('delete');
     if (!chk.ok) return { success: false, message: chk.message };
@@ -1498,6 +1552,152 @@ window.MotoData = {
       this.persist();
     }
     return { success: true, account: newAccount };
+  },
+
+  updateAccount(originalName, updates) {
+    const chk = this.canDo('manage_accounts');
+    if (!chk.ok) return { success: false, message: chk.message };
+    const chk2 = this.canDo('edit');
+    if (!chk2.ok) return { success: false, message: chk2.message };
+    const data = this.getCleanData();
+    const acc = (data.accounts || []).find(a => a.name.toLowerCase() === String(originalName || '').toLowerCase());
+    if (!acc) return { success: false, message: 'Cuenta no encontrada.' };
+
+    const newName = String(updates.name || '').trim();
+    if (!newName) return { success: false, message: 'El nombre de la cuenta es obligatorio.' };
+    const duplicate = data.accounts.find(a => a !== acc && a.name.toLowerCase() === newName.toLowerCase());
+    if (duplicate) return { success: false, message: 'Ya existe otra cuenta con ese nombre.' };
+
+    const oldName = acc.name;
+    const actor = this.getActor();
+    acc.name = newName;
+    acc.type = updates.type || acc.type || 'Bancaria';
+    acc.bank = updates.bank !== undefined ? String(updates.bank).trim() || newName : acc.bank;
+    acc.number = updates.number !== undefined ? String(updates.number).trim() || 'Sin número' : acc.number;
+    acc.description = updates.description !== undefined ? String(updates.description).trim() || 'Cuenta para operaciones de la flota' : acc.description;
+    acc.updatedBy = actor.name;
+    acc.lastUpdated = new Date().toISOString();
+
+    // Si cambió el nombre, propagar en todos los movimientos y documentos
+    if (oldName.toLowerCase() !== newName.toLowerCase()) {
+      const oldLower = oldName.toLowerCase();
+      (data.transactions || []).forEach(tx => {
+        if (String(tx.account || '').toLowerCase() === oldLower) tx.account = newName;
+        if (String(tx.fromAccount || '').toLowerCase() === oldLower) {
+          tx.fromAccount = newName;
+          if (tx.toAccount) tx.account = `${tx.fromAccount} → ${tx.toAccount}`;
+        }
+        if (String(tx.toAccount || '').toLowerCase() === oldLower) {
+          tx.toAccount = newName;
+          if (tx.fromAccount) tx.account = `${tx.fromAccount} → ${tx.toAccount}`;
+        }
+      });
+      (data.documents || []).forEach(d => {
+        if (String(d.account || '').toLowerCase() === oldLower) d.account = newName;
+      });
+    }
+
+    this.reconcileAccountBalances(false);
+    this.logAudit('Edición', 'Gastos y Cuentas', `Editó cuenta "${oldName}"${oldName !== newName ? ` → "${newName}"` : ''} (N°: ${acc.number})`, true);
+    this.persist();
+    return { success: true, account: acc };
+  },
+
+  // --- Gestión de Categorías Independientes (Gastos vs. Ingresos) ---
+  getDefaultCategories() {
+    return {
+      expense: [
+        'Combustible / Tanqueo',
+        'Mantenimiento / Taller',
+        'Compra de repuestos',
+        'SOAT / Tecnomecánica',
+        'Gasto administrativo',
+        'Multas / Comparendos',
+        'Lavado / Aseo'
+      ],
+      income: [
+        'Recaudo tarifa diaria',
+        'Abono deuda / Cuota',
+        'Venta de motocarro',
+        'Ingreso adicional / Otros',
+        'Apertura de cuenta'
+      ]
+    };
+  },
+
+  getCategories(kind = null) {
+    const data = this.getCleanData();
+    const defs = this.getDefaultCategories();
+    if (!data.categories || typeof data.categories !== 'object') {
+      data.categories = { expense: [...defs.expense], income: [...defs.income] };
+    }
+    if (!Array.isArray(data.categories.expense) || data.categories.expense.length === 0) {
+      data.categories.expense = [...defs.expense];
+    }
+    if (!Array.isArray(data.categories.income) || data.categories.income.length === 0) {
+      data.categories.income = [...defs.income];
+    }
+    if (kind === 'expense') return data.categories.expense;
+    if (kind === 'income') return data.categories.income;
+    return data.categories;
+  },
+
+  addCategory(kind, name) {
+    const chk = this.canDo('edit');
+    if (!chk.ok) return { success: false, message: chk.message };
+    const k = kind === 'income' ? 'income' : 'expense';
+    const clean = String(name || '').trim();
+    if (!clean) return { success: false, message: 'Escribe el nombre de la categoría.' };
+    const list = this.getCategories(k);
+    if (list.some(c => c.toLowerCase() === clean.toLowerCase())) {
+      return { success: false, message: 'Ya existe una categoría con ese nombre en esta sección.' };
+    }
+    list.push(clean);
+    this.logAudit('Creación', 'Categorías', `Agregó categoría de ${k === 'income' ? 'Ingresos' : 'Gastos'}: "${clean}"`, true);
+    this.persist();
+    return { success: true, list };
+  },
+
+  renameCategory(kind, oldName, newName) {
+    const chk = this.canDo('edit');
+    if (!chk.ok) return { success: false, message: chk.message };
+    const k = kind === 'income' ? 'income' : 'expense';
+    const cleanNew = String(newName || '').trim();
+    if (!cleanNew) return { success: false, message: 'El nuevo nombre no puede estar vacío.' };
+    const list = this.getCategories(k);
+    const idx = list.findIndex(c => c.toLowerCase() === String(oldName || '').toLowerCase());
+    if (idx === -1) return { success: false, message: 'Categoría no encontrada.' };
+    if (list.some((c, i) => i !== idx && c.toLowerCase() === cleanNew.toLowerCase())) {
+      return { success: false, message: 'Ya existe otra categoría con ese nombre.' };
+    }
+    const prev = list[idx];
+    list[idx] = cleanNew;
+    const data = this.getCleanData();
+    (data.transactions || []).forEach(tx => {
+      if (tx.type === k && String(tx.category || '').toLowerCase() === prev.toLowerCase()) {
+        tx.category = cleanNew;
+      }
+    });
+    this.logAudit('Edición', 'Categorías', `Renombró categoría (${k === 'income' ? 'Ingresos' : 'Gastos'}): "${prev}" → "${cleanNew}"`, true);
+    this.persist();
+    return { success: true, list };
+  },
+
+  deleteCategory(kind, name) {
+    const chk = this.canDo('delete');
+    if (!chk.ok) return { success: false, message: chk.message };
+    const k = kind === 'income' ? 'income' : 'expense';
+    const list = this.getCategories(k);
+    if (list.length <= 1) {
+      return { success: false, message: 'Debe quedar al menos una categoría disponible.' };
+    }
+    const prevLen = list.length;
+    const data = this.getCleanData();
+    data.categories[k] = list.filter(c => c.toLowerCase() !== String(name || '').toLowerCase());
+    if (data.categories[k].length === prevLen) return { success: false, message: 'Categoría no encontrada.' };
+    this.logAudit('Eliminación', 'Categorías', `Eliminó categoría de ${k === 'income' ? 'Ingresos' : 'Gastos'}: "${name}"`, true);
+    this.persist();
+    return { success: true };
   },
 
   deleteAccount(accountName) {
