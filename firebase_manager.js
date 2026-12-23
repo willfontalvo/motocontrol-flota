@@ -687,6 +687,8 @@ window.MotoData = {
         concept: `Compra motocarro nuevo ${newVehicle.plate} (${newVehicle.color})`,
         amount: Number(buyData.price),
         date: buyData.date || this.getTodayLocalISO(),
+        sourceType: 'vehicle',
+        sourceId: newVehicle.plate,
         skipAudit: true
       });
     } else {
@@ -725,6 +727,8 @@ window.MotoData = {
           concept: `Venta motocarro ${plate} a ${v.buyer}`,
           amount: Number(saleData.price),
           date: saleData.date || this.getTodayLocalISO(),
+          sourceType: 'vehicle',
+          sourceId: plate,
           skipAudit: true
         });
       } else {
@@ -735,7 +739,75 @@ window.MotoData = {
     return { success: false, message: 'Motocarro no encontrado.' };
   },
 
-  // 4. Ingreso de Repuestos a Stock
+  // 4. Categorías/Subcategorías e Ingreso/Edición/Eliminación de Repuestos
+  getDefaultSparePartCategories() {
+    return {
+      'Sistema Eléctrico': ['Luces', 'Sensores', 'Arranque', 'Batería y Carga', 'Cableado y Fusibles', 'Encendido / CDI'],
+      'Partes de Motor': ['Cilindro y Pistón', 'Carburación / Inyección', 'Empaques y Retenes', 'Válvulas y Culata', 'Bujías', 'Escape'],
+      'Transmisión y Embrague': ['Kit de Arrastre', 'Embrague / Discos', 'Crucetas y Cardán', 'Caja de Cambios'],
+      'Frenos y Bandas': ['Bandas y Zapatas', 'Pastillas', 'Bomba y Cilindros', 'Líquido de Frenos'],
+      'Lubricantes y Fluidos': ['Aceite de Motor 4T', 'Aceite de Transmisión', 'Grasas', 'Refrigerante'],
+      'Filtros': ['Filtro de Aceite', 'Filtro de Aire', 'Filtro de Combustible'],
+      'Guayas y Chicotes': ['Guaya de Acelerador', 'Guaya de Embrague', 'Guaya de Freno', 'Guaya de Velocímetro'],
+      'Llantas y Neumáticos': ['Llantas', 'Neumáticos / Cámaras', 'Rines y Rodamientos'],
+      'Suspensión y Chasis': ['Amortiguadores', 'Bujes y Tijera', 'Dirección'],
+      'Carrocería y Accesorios': ['Carpa / Lona', 'Espejos', 'Asientos', 'Tornillería']
+    };
+  },
+
+  getSparePartCategories() {
+    const data = this.getCleanData();
+    const defaults = this.getDefaultSparePartCategories();
+    const custom = (data.settings && data.settings.sparePartCategories && typeof data.settings.sparePartCategories === 'object')
+      ? data.settings.sparePartCategories
+      : {};
+    const merged = {};
+    Object.keys(defaults).forEach(cat => {
+      merged[cat] = [...defaults[cat]];
+    });
+    Object.keys(custom).forEach(cat => {
+      const cleanCat = String(cat || '').trim();
+      if (!cleanCat) return;
+      if (!merged[cleanCat]) merged[cleanCat] = [];
+      const subs = Array.isArray(custom[cat]) ? custom[cat] : [];
+      subs.forEach(s => {
+        const cleanSub = String(s || '').trim();
+        if (cleanSub && !merged[cleanCat].some(x => x.toLowerCase() === cleanSub.toLowerCase())) {
+          merged[cleanCat].push(cleanSub);
+        }
+      });
+    });
+    return merged;
+  },
+
+  addSparePartCategory(categoryName, subcategoryName = '') {
+    const chk = this.canDo('manage_inventory');
+    if (!chk.ok) return { success: false, message: chk.message };
+    const cleanCat = String(categoryName || '').trim();
+    const cleanSub = String(subcategoryName || '').trim();
+    if (!cleanCat) return { success: false, message: 'Ingresa el nombre de la categoría.' };
+    const data = this.getCleanData();
+    if (!data.settings) data.settings = {};
+    if (!data.settings.sparePartCategories || typeof data.settings.sparePartCategories !== 'object') {
+      data.settings.sparePartCategories = {};
+    }
+    const existingKey = Object.keys(this.getSparePartCategories()).find(k => k.toLowerCase() === cleanCat.toLowerCase()) || cleanCat;
+    if (!Array.isArray(data.settings.sparePartCategories[existingKey])) {
+      data.settings.sparePartCategories[existingKey] = [];
+    }
+    if (cleanSub) {
+      const allSubs = this.getSparePartCategories()[existingKey] || [];
+      if (!allSubs.some(s => s.toLowerCase() === cleanSub.toLowerCase())) {
+        data.settings.sparePartCategories[existingKey].push(cleanSub);
+      }
+    }
+    this.logAudit('Creación', 'Inventario', cleanSub
+      ? `Agregó subcategoría "${cleanSub}" en "${existingKey}"`
+      : `Agregó categoría de repuestos "${existingKey}"`, true);
+    this.persist();
+    return { success: true, category: existingKey, subcategory: cleanSub };
+  },
+
   addSparePart(partData) {
     const chk = this.canDo('manage_inventory');
     if (!chk.ok) return { success: false, message: chk.message };
@@ -758,6 +830,9 @@ window.MotoData = {
     if (!Number.isFinite(minStock) || minStock < 0) return { success: false, message: 'El stock mínimo no puede ser negativo.' };
     const totalCost = qty * unitPrice;
     const isInitial = Boolean(partData.isInitial);
+    const category = (partData.category || 'Repuestos generales').trim();
+    const subcategory = (partData.subcategory || '').trim();
+    let savedCode = code;
 
     if (existing) {
       const editChk = this.canDo('edit');
@@ -766,16 +841,22 @@ window.MotoData = {
       if (unitPrice > 0) existing.unitPrice = unitPrice;
       if (partData.supplier) existing.supplier = partData.supplier;
       if (minStock > 0) existing.minStock = minStock;
+      if (category) existing.category = category;
+      if (subcategory) existing.subcategory = subcategory;
+      if (code && !existing.code) existing.code = code;
+      savedCode = existing.code || savedCode;
     } else {
       const actor = this.getActor();
       const maxNum = data.spareParts.reduce((m, p) => {
         const match = String(p.code || '').match(/^REP-(\d+)$/i);
         return match ? Math.max(m, Number(match[1])) : m;
       }, data.spareParts.length);
+      savedCode = code || ('REP-' + String(maxNum + 1).padStart(3, '0'));
       data.spareParts.unshift({
-        code: code || ('REP-' + String(maxNum + 1).padStart(3, '0')),
+        code: savedCode,
         name: name,
-        category: partData.category || 'Repuestos generales',
+        category: category,
+        subcategory: subcategory,
         stock: qty,
         minStock: minStock,
         unitPrice: unitPrice,
@@ -797,12 +878,75 @@ window.MotoData = {
         concept: `Compra stock: ${qty} und. ${name}`,
         amount: totalCost,
         date: this.getTodayLocalISO(),
+        sourceType: 'sparePart',
+        sourceId: savedCode,
+        sourceName: name,
         skipAudit: true
       });
     } else {
       this.persist();
     }
-    return { success: true };
+    return { success: true, code: savedCode };
+  },
+
+  updateSparePart(originalCodeOrName, updates) {
+    const chk = this.canDo('manage_inventory');
+    if (!chk.ok) return { success: false, message: chk.message };
+    const chk2 = this.canDo('edit');
+    if (!chk2.ok) return { success: false, message: chk2.message };
+    const data = this.getCleanData();
+    const query = String(originalCodeOrName || '').toLowerCase().trim();
+    const idx = data.spareParts.findIndex(p => (p.code || '').toLowerCase() === query || (p.name || '').toLowerCase() === query);
+    if (idx === -1) return { success: false, message: 'Repuesto no encontrado.' };
+
+    const target = data.spareParts[idx];
+    const oldCode = target.code || '';
+    const oldName = target.name || '';
+    const newName = String(updates.name !== undefined ? updates.name : oldName).trim();
+    const newCode = String(updates.code !== undefined ? updates.code : oldCode).trim();
+    if (!newName) return { success: false, message: 'El nombre del repuesto es obligatorio.' };
+
+    const dup = data.spareParts.find((p, i) => i !== idx && (
+      (newName && (p.name || '').toLowerCase() === newName.toLowerCase()) ||
+      (newCode && (p.code || '').toLowerCase() === newCode.toLowerCase())
+    ));
+    if (dup) {
+      return { success: false, message: 'Ya existe otro repuesto con ese mismo nombre o número de parte.' };
+    }
+
+    const stock = updates.stock !== undefined ? Number(updates.stock) : Number(target.stock ?? target.qty ?? 0);
+    const minStock = updates.minStock !== undefined ? Number(updates.minStock) : Number(target.minStock ?? target.min ?? 1);
+    const unitPrice = updates.unitPrice !== undefined ? Number(updates.unitPrice) : Number(target.unitPrice ?? target.price ?? 0);
+    if (!Number.isFinite(stock) || stock < 0) return { success: false, message: 'El stock no puede ser negativo.' };
+    if (!Number.isFinite(minStock) || minStock < 0) return { success: false, message: 'El stock mínimo no puede ser negativo.' };
+    if (!Number.isFinite(unitPrice) || unitPrice < 0) return { success: false, message: 'El costo unitario no puede ser negativo.' };
+
+    const actor = this.getActor();
+    target.code = newCode || oldCode;
+    target.name = newName;
+    if (updates.category !== undefined) target.category = String(updates.category || 'Repuestos generales').trim();
+    if (updates.subcategory !== undefined) target.subcategory = String(updates.subcategory || '').trim();
+    if (updates.supplier !== undefined) target.supplier = String(updates.supplier || '').trim() || target.supplier;
+    target.stock = stock;
+    target.minStock = minStock;
+    target.unitPrice = unitPrice;
+    target.updatedBy = actor.name;
+    target.updatedAt = this.getNowLocalTimestamp();
+
+    // Mantener sincronizada la referencia en movimientos vinculados si cambió código o nombre
+    (data.transactions || []).forEach(t => {
+      if (t.sourceType === 'sparePart' && (
+        (oldCode && String(t.sourceId || '').toLowerCase() === oldCode.toLowerCase()) ||
+        (oldName && String(t.sourceName || '').toLowerCase() === oldName.toLowerCase())
+      )) {
+        t.sourceId = target.code;
+        t.sourceName = target.name;
+      }
+    });
+
+    this.logAudit('Edición', 'Inventario', `Editó repuesto "${target.name}" (Parte/Código: ${target.code || '-'})`, true);
+    this.persist();
+    return { success: true, part: target };
   },
 
   deleteSparePart(codeOrName) {
@@ -819,9 +963,36 @@ window.MotoData = {
       (p.name || '').toLowerCase() !== query
     );
     if (data.spareParts.length === prevLen) return { success: false, message: 'Repuesto no encontrado.' };
-    this.logAudit('Eliminación', 'Inventario', `Eliminó repuesto ${target ? target.name : codeOrName}`, true);
+
+    // Revertir egresos de compra vinculados a este repuesto y recalcular saldos
+    let removedTxCount = 0;
+    if (target) {
+      const tCode = String(target.code || '').toLowerCase().trim();
+      const tName = String(target.name || '').toLowerCase().trim();
+      const prevTxLen = data.transactions.length;
+      data.transactions = data.transactions.filter(t => {
+        if (t.sourceType === 'sparePart') {
+          const matchId = tCode && String(t.sourceId || '').toLowerCase().trim() === tCode;
+          const matchName = tName && String(t.sourceName || '').toLowerCase().trim() === tName;
+          return !(matchId || matchName);
+        }
+        // Fallback para compras registradas antes de agregar sourceType
+        const conceptLower = String(t.concept || '').toLowerCase().trim();
+        const isLegacyPurchase = t.type === 'expense' &&
+          String(t.category || '').toLowerCase() === 'repuestos' &&
+          conceptLower.startsWith('compra stock:') &&
+          tName && conceptLower.endsWith(' ' + tName);
+        return !isLegacyPurchase;
+      });
+      removedTxCount = prevTxLen - data.transactions.length;
+      if (removedTxCount > 0) {
+        this.reconcileAccountBalances(false);
+      }
+    }
+
+    this.logAudit('Eliminación', 'Inventario', `Eliminó repuesto ${target ? target.name : codeOrName}${removedTxCount > 0 ? ` (revirtió ${removedTxCount} egreso(s) en caja)` : ''}`, true);
     this.persist();
-    return { success: true };
+    return { success: true, removedTransactionsCount: removedTxCount };
   },
 
   // 5. Agregar y Administrar Tipos de Mantenimiento / Servicio
@@ -932,10 +1103,12 @@ window.MotoData = {
       (d.type || '').toLowerCase() === (docType || '').toLowerCase()
     );
 
+    let savedDocId = '';
     if (existing) {
       const chk = this.canDo('edit');
       if (!chk.ok) return { success: false, message: chk.message };
       const actor = this.getActor();
+      savedDocId = existing.id;
       existing.expiry = docData.expiry;
       if (docData.expedition !== undefined && docData.expedition !== '') existing.expedition = docData.expedition;
       if (docData.number !== undefined && docData.number !== '') existing.number = docData.number;
@@ -960,8 +1133,9 @@ window.MotoData = {
       const chk = this.canDo('create');
       if (!chk.ok) return { success: false, message: chk.message };
       const actor = this.getActor();
+      savedDocId = 'doc-' + Date.now();
       data.documents.unshift({
-        id: 'doc-' + Date.now(),
+        id: savedDocId,
         plate: cleanPlate,
         driver: v ? v.driver : 'Sin conductor',
         cedula: v ? (v.cedula || '-') : '-',
@@ -986,7 +1160,7 @@ window.MotoData = {
     }
     this.syncVehicleDocExpiry(cleanPlate, docType, docData.expiry);
     this.persist();
-    return { success: true };
+    return { success: true, id: savedDocId };
   },
 
   getTodayLocalISO() {
@@ -1315,7 +1489,7 @@ window.MotoData = {
     data.maintenanceOrders.unshift(order);
     this.logAudit('Creación', 'Mantenimientos', `Registró orden ${order.type || 'Preventivo'} para ${order.plate}: ${order.desc || ''}`, true);
     this.persist();
-    return { success: true };
+    return { success: true, id: order.id };
   },
 
   updateMaintenanceOrder(id, updates) {
@@ -1428,12 +1602,50 @@ window.MotoData = {
     const prevLen = data.maintenanceOrders.length;
     data.maintenanceOrders = data.maintenanceOrders.filter(o => o.id !== id);
     if (data.maintenanceOrders.length === prevLen) return { success: false };
+
+    // 1. Revertir egreso de mantenimiento vinculado y recalcular saldos
+    let removedTxCount = 0;
+    if (order) {
+      const orderPlate = String(order.plate || '').toUpperCase().trim();
+      const orderLabor = Number(order.laborCost || 0);
+      const orderCost = Number(order.cost || 0);
+      const prevTxLen = data.transactions.length;
+      data.transactions = data.transactions.filter(t => {
+        if (t.sourceType === 'maintenanceOrder' && t.sourceId === id) return false;
+        // Fallback para órdenes creadas antes de sourceType
+        const isLegacyMaint = t.type === 'expense' &&
+          String(t.category || '').toLowerCase() === 'mantenimiento' &&
+          String(t.plate || '').toUpperCase().trim() === orderPlate &&
+          t.date === order.date &&
+          ((orderLabor > 0 && Number(t.amount || 0) === orderLabor) || (orderCost > 0 && Number(t.amount || 0) === orderCost));
+        return !isLegacyMaint;
+      });
+      removedTxCount = prevTxLen - data.transactions.length;
+
+      // 2. Devolver al stock los repuestos consumidos por esta orden
+      if (Array.isArray(data.partUsages)) {
+        const linkedUsages = data.partUsages.filter(u => u.orderId === id);
+        linkedUsages.forEach(u => {
+          const part = data.spareParts.find(p =>
+            (u.partCode && p.code === u.partCode) ||
+            (u.partName && (p.name || '').toLowerCase() === (u.partName || '').toLowerCase())
+          );
+          if (part) part.stock = Number(part.stock || 0) + Number(u.qty || 0);
+        });
+        if (linkedUsages.length > 0) {
+          data.partUsages = data.partUsages.filter(u => u.orderId !== id);
+        }
+      }
+
+      if (removedTxCount > 0) this.reconcileAccountBalances(false);
+    }
+
     if (order && order.plate) {
       this.reconcileVehicleWorkshopStatus(order.plate);
     }
-    this.logAudit('Eliminación', 'Mantenimientos', `Eliminó orden de mantenimiento ${order ? order.plate : id}`, true);
+    this.logAudit('Eliminación', 'Mantenimientos', `Eliminó orden de mantenimiento ${order ? order.plate : id}${removedTxCount > 0 ? ` (revirtió ${removedTxCount} egreso(s) en caja)` : ''}`, true);
     this.persist();
-    return { success: true };
+    return { success: true, removedTransactionsCount: removedTxCount };
   },
 
   addDocument(doc) {
@@ -1452,7 +1664,7 @@ window.MotoData = {
     this.syncVehicleDocExpiry(doc.plate, doc.type, doc.expiry);
     this.logAudit('Creación', 'Documentación', `Registró ${doc.type} para ${doc.plate}`, true);
     this.persist();
-    return { success: true };
+    return { success: true, id: doc.id };
   },
 
   deleteDocument(id) {
@@ -1463,9 +1675,32 @@ window.MotoData = {
     const prevLen = data.documents.length;
     data.documents = data.documents.filter(d => d.id !== id);
     if (data.documents.length === prevLen) return { success: false };
-    this.logAudit('Eliminación', 'Documentación', `Eliminó documento ${doc ? doc.type + ' ' + doc.plate : id}`, true);
+
+    // Revertir egreso de póliza/documento vinculado y recalcular saldos
+    let removedTxCount = 0;
+    if (doc) {
+      const docPlate = String(doc.plate || '').toUpperCase().trim();
+      const docCost = Number(doc.cost || 0);
+      const docNum = String(doc.number || '').toLowerCase().trim();
+      const docType = String(doc.type || '').toLowerCase().trim();
+      const prevTxLen = data.transactions.length;
+      data.transactions = data.transactions.filter(t => {
+        if (t.sourceType === 'document' && t.sourceId === id) return false;
+        const conceptLower = String(t.concept || '').toLowerCase();
+        const isLegacyDoc = t.type === 'expense' &&
+          String(t.category || '').toLowerCase().includes('soat') &&
+          String(t.plate || '').toUpperCase().trim() === docPlate &&
+          docCost > 0 && Number(t.amount || 0) === docCost &&
+          ((docNum && conceptLower.includes(docNum)) || (docType && conceptLower.includes(docType)));
+        return !isLegacyDoc;
+      });
+      removedTxCount = prevTxLen - data.transactions.length;
+      if (removedTxCount > 0) this.reconcileAccountBalances(false);
+    }
+
+    this.logAudit('Eliminación', 'Documentación', `Eliminó documento ${doc ? doc.type + ' ' + doc.plate : id}${removedTxCount > 0 ? ` (revirtió ${removedTxCount} egreso(s) en caja)` : ''}`, true);
     this.persist();
-    return { success: true };
+    return { success: true, removedTransactionsCount: removedTxCount };
   },
 
   getPartUsages() {
@@ -1499,6 +1734,7 @@ window.MotoData = {
     const total = qty * unitPrice;
     const record = {
       id: 'use-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
+      orderId: usageData.orderId || '',
       plate: (usageData.plate || '').toUpperCase(),
       partCode: part ? part.code : (usageData.partCode || '-'),
       partName: partName,
@@ -1788,9 +2024,15 @@ window.MotoData = {
     const chk2 = this.canDo('delete');
     if (!chk2.ok) return { success: false, message: chk2.message };
     const data = this.getCleanData();
+    const accLower = String(accountName || '').trim().toLowerCase();
     const prevLen = data.accounts.length;
-    data.accounts = data.accounts.filter(a => a.name.toLowerCase() !== accountName.toLowerCase());
+    data.accounts = data.accounts.filter(a => a.name.toLowerCase() !== accLower);
     if (data.accounts.length === prevLen) return { success: false, message: 'Cuenta no encontrada.' };
+    // Eliminar el movimiento sintético de apertura de esa cuenta
+    data.transactions = data.transactions.filter(t => !(
+      t.category === 'Apertura de cuenta' &&
+      String(t.account || '').trim().toLowerCase() === accLower
+    ));
     this.logAudit('Eliminación', 'Gastos y Cuentas', `Eliminó la cuenta "${accountName}"`, true);
     this.persist();
     return { success: true };
@@ -1802,12 +2044,25 @@ window.MotoData = {
     const chk2 = this.canDo('delete');
     if (!chk2.ok) return { success: false, message: chk2.message };
     const data = this.getCleanData();
+    const plateUp = String(plate || '').trim().toUpperCase();
     const prevLen = data.vehicles.length;
-    data.vehicles = data.vehicles.filter(v => v.plate.toUpperCase() !== plate.toUpperCase());
+    data.vehicles = data.vehicles.filter(v => v.plate.toUpperCase() !== plateUp);
     if (data.vehicles.length === prevLen) return { success: false, message: 'Motocarro no encontrado.' };
-    this.logAudit('Eliminación', 'Flota', `Eliminó el motocarro ${plate.toUpperCase()}`, true);
+
+    // Revertir movimientos de Compra/Venta del vehículo eliminado y recalcular saldos
+    const prevTxLen = data.transactions.length;
+    data.transactions = data.transactions.filter(t => {
+      if (t.sourceType === 'vehicle' && String(t.sourceId || '').toUpperCase() === plateUp) return false;
+      const isBuyOrSell = (t.category === 'Compra de vehículo' || t.category === 'Venta de vehículo') &&
+        String(t.plate || '').trim().toUpperCase() === plateUp;
+      return !isBuyOrSell;
+    });
+    const removedTxCount = prevTxLen - data.transactions.length;
+    if (removedTxCount > 0) this.reconcileAccountBalances(false);
+
+    this.logAudit('Eliminación', 'Flota', `Eliminó el motocarro ${plateUp}${removedTxCount > 0 ? ` (revirtió ${removedTxCount} movimiento(s) de compra/venta)` : ''}`, true);
     this.persist();
-    return { success: true };
+    return { success: true, removedTransactionsCount: removedTxCount };
   }
 };
 

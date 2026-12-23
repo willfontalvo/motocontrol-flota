@@ -1427,7 +1427,7 @@ Limpiar
 <div class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-md flex flex-col lg:flex-row lg:items-center justify-between gap-gutter-md">
 <div class="relative flex-1 max-w-md">
 <i aria-hidden="true" class="ti ti-search text-[18px] text-light-on-surface-variant absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
-<input class="w-full pl-9 pr-3 py-2 rounded border border-light-outline-variant bg-light-surface-container-lowest font-body text-body-md text-light-on-surface placeholder:text-light-outline focus:border-light-primary focus:ring-light-primary" id="stock-search" placeholder="Buscar repuesto por código o nombre..." type="search"/>
+<input class="w-full pl-9 pr-3 py-2 rounded border border-light-outline-variant bg-light-surface-container-lowest font-body text-body-md text-light-on-surface placeholder:text-light-outline focus:border-light-primary focus:ring-light-primary" id="stock-search" placeholder="Buscar por parte/código, nombre, categoría o subcategoría..." type="search"/>
 </div>
 <div class="flex flex-wrap items-center gap-gutter-xs">
 <button class="stock-filter-btn px-3 py-1.5 rounded font-label text-label-md bg-light-secondary-container text-light-on-secondary-container" data-stock-filter="all" type="button">Todos (<span id="count-stock-all">0</span>)</button>
@@ -3502,15 +3502,15 @@ Volver al Inicio de Sesión
 </div>
 
 
-<!-- MODAL 1: Ingresar Repuesto a Stock -->
+<!-- MODAL 1: Ingresar / Editar Repuesto en Stock -->
 <div aria-modal="true" class="fixed inset-0 z-50 bg-light-scrim/40 hidden items-center justify-center p-gutter-md" id="spare-part-modal" role="dialog">
 <div class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md w-full max-w-lg p-gutter-lg flex flex-col gap-gutter-md max-h-[90vh] overflow-y-auto shadow-xl">
 <header class="flex items-center justify-between gap-gutter-sm border-b border-light-outline-variant pb-gutter-sm">
 <div class="flex items-center gap-2">
 <i class="ti ti-packages text-[24px] text-light-primary"></i>
 <div>
-<h2 class="font-headline text-headline-sm text-light-on-surface">Ingresar Repuesto a Stock</h2>
-<p class="font-body text-body-sm text-light-on-surface-variant">Alta de inventario y registro de egreso contable</p>
+<h2 class="font-headline text-headline-sm text-light-on-surface" id="sp-modal-title">Ingresar Repuesto a Stock</h2>
+<p class="font-body text-body-sm text-light-on-surface-variant" id="sp-modal-subtitle">Alta de inventario y registro de egreso contable</p>
 </div>
 </div>
 <button aria-label="Cerrar modal" class="inline-flex items-center justify-center w-8 h-8 rounded text-light-on-surface-variant hover:bg-light-surface-container-low" id="close-spare-part-modal-btn" type="button">
@@ -3518,8 +3518,9 @@ Volver al Inicio de Sesión
 </button>
 </header>
 <form class="flex flex-col gap-gutter-md" id="spare-part-form" novalidate>
+<input id="sp-edit-key" type="hidden" value=""/>
 <!-- Selector Modo: Inventario Inicial vs Compra Nueva -->
-<div class="p-3 bg-light-surface-container-low rounded-md border border-light-outline-variant flex flex-col gap-2">
+<div class="p-3 bg-light-surface-container-low rounded-md border border-light-outline-variant flex flex-col gap-2" id="sp-origin-wrap">
 <span class="font-label text-label-sm font-bold text-light-on-surface">Origen de los repuestos:</span>
 <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
 <label class="flex items-start gap-2 p-2.5 rounded border border-light-outline-variant bg-light-surface cursor-pointer has-[:checked]:border-light-primary has-[:checked]:bg-light-secondary-container/30 transition-colors">
@@ -3541,36 +3542,58 @@ Volver al Inicio de Sesión
 <div class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm">
 <div class="flex flex-col gap-1">
 <label class="font-label text-label-md text-light-on-surface" for="sp-name">Nombre del repuesto *</label>
-<input class="rounded border border-light-outline-variant bg-light-surface text-light-on-surface px-3 py-2 font-body text-body-md focus:border-light-primary" id="sp-name" placeholder="Ej. Kit de arrastre RE 4S" required="" type="text"/>
+<input class="rounded border border-light-outline-variant bg-light-surface text-light-on-surface px-3 py-2 font-body text-body-md focus:border-light-primary" id="sp-name" placeholder="Ej. Bombillo LED farola / Volanta" required="" type="text"/>
 </div>
 <div class="flex flex-col gap-1">
-<label class="font-label text-label-md text-light-on-surface" for="sp-code">Código / Referencia</label>
-<input class="rounded border border-light-outline-variant bg-light-surface text-light-on-surface px-3 py-2 font-mono text-mono-md focus:border-light-primary" id="sp-code" placeholder="Ej. REP-007" type="text"/>
+<label class="font-label text-label-md text-light-on-surface" for="sp-code">Número de parte / Código <span class="text-xs text-light-outline font-normal">(Opcional)</span></label>
+<input class="rounded border border-light-outline-variant bg-light-surface text-light-on-surface px-3 py-2 font-mono text-mono-md focus:border-light-primary" id="sp-code" placeholder="Ej. 24101720 o REP-007" type="text"/>
 </div>
 </div>
 <div class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm">
 <div class="flex flex-col gap-1">
+<div class="flex items-center justify-between gap-1">
 <label class="font-label text-label-md text-light-on-surface" for="sp-category">Categoría *</label>
+<button class="text-[11px] font-label font-semibold text-light-primary hover:underline inline-flex items-center gap-0.5" id="btn-toggle-new-sp-cat" type="button"><i class="ti ti-plus text-[13px]"></i>Nueva</button>
+</div>
 <select class="rounded border border-light-outline-variant bg-light-surface text-light-on-surface px-3 py-2 font-body text-body-md focus:border-light-primary" id="sp-category">
-<option value="Lubricantes">Lubricantes y Fluidos</option>
-<option value="Frenos">Frenos y Bandas</option>
-<option value="Transmisión">Transmisión y Embrague</option>
-<option value="Motor">Partes de Motor</option>
+<option value="Sistema Eléctrico">Sistema Eléctrico</option>
+<option value="Partes de Motor">Partes de Motor</option>
+<option value="Transmisión y Embrague">Transmisión y Embrague</option>
+<option value="Frenos y Bandas">Frenos y Bandas</option>
+<option value="Lubricantes y Fluidos">Lubricantes y Fluidos</option>
 <option value="Filtros">Filtros</option>
-<option value="Guayas">Guayas y Chicotes</option>
-<option value="Llantas">Llantas y Neumáticos</option>
-<option value="Eléctrico">Sistema Eléctrico</option>
+<option value="Guayas y Chicotes">Guayas y Chicotes</option>
+<option value="Llantas y Neumáticos">Llantas y Neumáticos</option>
+<option value="Suspensión y Chasis">Suspensión y Chasis</option>
+<option value="Carrocería y Accesorios">Carrocería y Accesorios</option>
 </select>
+<div class="hidden items-center gap-1 mt-1" id="sp-new-cat-box">
+<input class="flex-1 min-w-0 rounded border border-light-outline-variant bg-light-surface text-light-on-surface px-2.5 py-1.5 text-xs focus:border-light-primary" id="sp-new-cat-input" placeholder="Ej. Sistema de Escape" type="text"/>
+<button class="px-2.5 py-1.5 rounded bg-light-primary text-light-on-primary text-xs font-semibold hover:bg-light-primary-container" id="btn-save-new-sp-cat" type="button">Agregar</button>
+</div>
+</div>
+<div class="flex flex-col gap-1">
+<div class="flex items-center justify-between gap-1">
+<label class="font-label text-label-md text-light-on-surface" for="sp-subcategory">Subcategoría</label>
+<button class="text-[11px] font-label font-semibold text-light-primary hover:underline inline-flex items-center gap-0.5" id="btn-toggle-new-sp-subcat" type="button"><i class="ti ti-plus text-[13px]"></i>Nueva</button>
+</div>
+<select class="rounded border border-light-outline-variant bg-light-surface text-light-on-surface px-3 py-2 font-body text-body-md focus:border-light-primary" id="sp-subcategory">
+<option value="">-- Sin subcategoría --</option>
+</select>
+<div class="hidden items-center gap-1 mt-1" id="sp-new-subcat-box">
+<input class="flex-1 min-w-0 rounded border border-light-outline-variant bg-light-surface text-light-on-surface px-2.5 py-1.5 text-xs focus:border-light-primary" id="sp-new-subcat-input" placeholder="Ej. Luces, Sensores, Arranque..." type="text"/>
+<button class="px-2.5 py-1.5 rounded bg-light-primary text-light-on-primary text-xs font-semibold hover:bg-light-primary-container" id="btn-save-new-sp-subcat" type="button">Agregar</button>
+</div>
+</div>
 </div>
 <div class="flex flex-col gap-1">
 <label class="font-label text-label-md text-light-on-surface" for="sp-supplier">Proveedor / Origen</label>
 <input class="rounded border border-light-outline-variant bg-light-surface text-light-on-surface px-3 py-2 font-body text-body-md focus:border-light-primary" id="sp-supplier" placeholder="Ej. Inventario propio / MotoPartes" type="text"/>
 </div>
-</div>
 <div class="grid grid-cols-1 sm:grid-cols-3 gap-gutter-sm">
 <div class="flex flex-col gap-1">
-<label class="font-label text-label-md text-light-on-surface" for="sp-qty">Cantidad a ingresar *</label>
-<input class="rounded border border-light-outline-variant bg-light-surface text-light-on-surface px-3 py-2 font-mono text-mono-md focus:border-light-primary" id="sp-qty" min="1" required="" type="number" value="1"/>
+<label class="font-label text-label-md text-light-on-surface" for="sp-qty" id="sp-qty-label">Cantidad a ingresar *</label>
+<input class="rounded border border-light-outline-variant bg-light-surface text-light-on-surface px-3 py-2 font-mono text-mono-md focus:border-light-primary" id="sp-qty" min="0" required="" type="number" value="1"/>
 </div>
 <div class="flex flex-col gap-1">
 <label class="font-label text-label-md text-light-on-surface" for="sp-price">Costo unitario aprox. (COP)</label>
@@ -3578,7 +3601,7 @@ Volver al Inicio de Sesión
 </div>
 <div class="flex flex-col gap-1">
 <label class="font-label text-label-md text-light-on-surface" for="sp-min-stock">Stock mínimo alerta</label>
-<input class="rounded border border-light-outline-variant bg-light-surface text-light-on-surface px-3 py-2 font-mono text-mono-md focus:border-light-primary" id="sp-min-stock" min="1" type="number" value="1"/>
+<input class="rounded border border-light-outline-variant bg-light-surface text-light-on-surface px-3 py-2 font-mono text-mono-md focus:border-light-primary" id="sp-min-stock" min="0" type="number" value="1"/>
 </div>
 </div>
 <div class="hidden flex flex-col gap-1" id="sp-account-container">
@@ -3593,7 +3616,7 @@ Volver al Inicio de Sesión
 </div>
 <div class="flex items-center justify-end gap-gutter-sm pt-gutter-xs border-t border-light-outline-variant">
 <button class="px-gutter-md py-2 rounded border border-light-outline-variant font-label text-label-md text-light-on-surface hover:bg-light-surface-container-low" id="cancel-spare-part-btn" type="button">Cancelar</button>
-<button class="px-gutter-md py-2 rounded bg-light-primary text-light-on-primary font-label text-label-md hover:bg-light-primary-container shadow-sm" type="submit">Guardar en Inventario</button>
+<button class="px-gutter-md py-2 rounded bg-light-primary text-light-on-primary font-label text-label-md hover:bg-light-primary-container shadow-sm" id="sp-submit-btn" type="submit">Guardar en Inventario</button>
 </div>
 </form>
 </div>

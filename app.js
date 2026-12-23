@@ -879,6 +879,9 @@
     document.querySelectorAll('.btn-open-spare-modal, [onclick*="spare-part"]').forEach(el => {
       el.classList.toggle('hidden', !canManageInventory);
     });
+    document.querySelectorAll('.btn-edit-part').forEach(el => {
+      el.classList.toggle('hidden', !(canManageInventory && canEdit));
+    });
     document.querySelectorAll('#global-new-tx-btn').forEach(el => {
       const act = el.dataset.action;
       let allowed = true;
@@ -4204,7 +4207,10 @@
       });
     });
 
-    // Tabla de Repuestos en Stock
+    // Tabla de Repuestos en Stock (con búsqueda, filtros, edición y subcategorías)
+    let stockFilter = 'all';
+    const stockSearchInput = document.getElementById('stock-search');
+
     function renderStockTable() {
       const stockBody = document.getElementById('stock-table-body');
       if (!stockBody) return;
@@ -4216,6 +4222,20 @@
       if (stockAllEl) stockAllEl.textContent = parts.length;
       if (stockLowEl) stockLowEl.textContent = lowCount;
       if (stockLowTabEl) stockLowTabEl.textContent = lowCount;
+
+      const q = (stockSearchInput?.value || '').trim().toLowerCase();
+      const filtered = parts.filter(p => {
+        const minQty = p.minStock !== undefined ? p.minStock : (p.min !== undefined ? p.min : 2);
+        const qty = p.stock !== undefined ? p.stock : (p.qty || 0);
+        const isLow = qty <= minQty;
+        if (stockFilter === 'low' && !isLow) return false;
+        if (stockFilter === 'ok' && isLow) return false;
+        if (q) {
+          const hay = `${p.code || ''} ${p.name || ''} ${p.category || ''} ${p.subcategory || ''} ${p.supplier || ''}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
 
       stockBody.innerHTML = '';
       if (parts.length === 0) {
@@ -4235,11 +4255,22 @@
           </tr>
         `;
         stockBody.querySelectorAll('.btn-open-spare-modal').forEach(b => {
-          b.addEventListener('click', () => togglePartModal(true));
+          b.addEventListener('click', () => togglePartModal(true, null));
         });
+        applyRolePermissions();
         return;
       }
-      parts.forEach(p => {
+      if (filtered.length === 0) {
+        stockBody.innerHTML = `
+          <tr>
+            <td colspan="7" class="px-gutter-md py-10 text-center text-light-on-surface-variant font-body text-sm">
+              No se encontraron repuestos que coincidan con el filtro actual.
+            </td>
+          </tr>
+        `;
+        return;
+      }
+      filtered.forEach(p => {
         const minQty = p.minStock !== undefined ? p.minStock : (p.min !== undefined ? p.min : 2);
         const qty = p.stock !== undefined ? p.stock : (p.qty || 0);
         const isLow = qty <= minQty;
@@ -4248,16 +4279,27 @@
         tr.className = 'hover:bg-light-surface-container-low transition-colors duration-state-change';
         tr.innerHTML = `
           <td class="px-gutter-md py-3"><span class="font-mono text-mono-md text-light-outline">${escapeHtml(p.code || '-')}</span></td>
-          <td class="px-gutter-md py-3 font-body font-semibold text-light-on-surface">${escapeHtml(p.name)}</td>
-          <td class="px-gutter-md py-3"><span class="font-label text-label-sm px-2 py-0.5 rounded bg-light-surface-container">${escapeHtml(p.category || 'General')}</span></td>
+          <td class="px-gutter-md py-3">
+            <p class="font-body font-semibold text-light-on-surface">${escapeHtml(p.name)}</p>
+            ${p.supplier ? `<p class="font-body text-[11px] text-light-outline">${escapeHtml(p.supplier)}</p>` : ''}
+          </td>
+          <td class="px-gutter-md py-3">
+            <div class="flex flex-wrap items-center gap-1">
+              <span class="font-label text-label-sm px-2 py-0.5 rounded bg-light-surface-container text-light-on-surface">${escapeHtml(p.category || 'General')}</span>
+              ${p.subcategory ? `<span class="font-label text-[11px] px-2 py-0.5 rounded bg-light-secondary-container/60 text-light-on-secondary-container">${escapeHtml(p.subcategory)}</span>` : ''}
+            </div>
+          </td>
           <td class="px-gutter-md py-3 font-mono text-mono-md ${isLow ? 'text-light-error font-bold' : 'text-light-on-surface'} tabular-nums">${qty} und.</td>
           <td class="px-gutter-md py-3 font-mono text-mono-md text-light-outline tabular-nums">${minQty} und.</td>
           <td class="px-gutter-md py-3 font-mono text-mono-md text-light-on-surface tabular-nums">$ ${unitPrice.toLocaleString('es-CO')}</td>
-          <td class="px-gutter-md py-3 whitespace-nowrap">
+          <td class="px-gutter-md py-3 text-right whitespace-nowrap">
             <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold ${isLow ? 'bg-light-error-container text-light-on-error-container' : 'bg-success-container text-on-success-container'}">
               ${isLow ? 'Bajo stock' : 'Disponible'}
             </span>
-            <button type="button" class="btn-del-part text-red-500 hover:text-red-700 ml-2 inline-flex items-center p-1 rounded hover:bg-red-50 transition" data-code="${escapeHtml(p.code || '')}" data-name="${escapeHtml(p.name || '')}" title="Eliminar repuesto">
+            <button type="button" class="btn-edit-part text-light-primary hover:text-light-primary-container ml-2 inline-flex items-center p-1 rounded hover:bg-light-secondary-container/40 transition" data-code="${escapeHtml(p.code || '')}" data-name="${escapeHtml(p.name || '')}" title="Editar repuesto / número de parte">
+              <i class="ti ti-pencil text-[16px]"></i>
+            </button>
+            <button type="button" class="btn-del-part text-red-500 hover:text-red-700 ml-1 inline-flex items-center p-1 rounded hover:bg-red-50 transition" data-code="${escapeHtml(p.code || '')}" data-name="${escapeHtml(p.name || '')}" title="Eliminar repuesto">
               <i class="ti ti-trash text-[16px]"></i>
             </button>
           </td>
@@ -4265,16 +4307,29 @@
         stockBody.appendChild(tr);
       });
 
+      // Listeners de editar repuesto
+      stockBody.querySelectorAll('.btn-edit-part').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const key = (btn.dataset.code || btn.dataset.name || '').toLowerCase();
+          const allParts = MotoData.getSpareParts ? MotoData.getSpareParts() : [];
+          const found = allParts.find(p => (p.code || '').toLowerCase() === key || (p.name || '').toLowerCase() === key);
+          if (found) togglePartModal(true, found);
+        });
+      });
+
       // Listeners de eliminar repuesto
       stockBody.querySelectorAll('.btn-del-part').forEach(btn => {
         btn.addEventListener('click', async () => {
           const name = btn.dataset.name;
           const code = btn.dataset.code;
-          if (await showMotoConfirm(`¿Seguro que deseas eliminar el repuesto "${name}" del inventario?`, { title: 'Eliminar repuesto' })) {
+          if (await showMotoConfirm(`¿Seguro que deseas eliminar el repuesto "${name}" del inventario? Si fue ingresado como compra, su gasto también se revertirá automáticamente de la cuenta.`, { title: 'Eliminar repuesto' })) {
             const res = window.MotoData.deleteSparePart(code || name);
             if (res && res.success) {
               renderStockTable();
-              alert(`Repuesto "${name}" eliminado del inventario.`);
+              const extra = res.removedTransactionsCount > 0
+                ? `\nSe revirtió automáticamente ${res.removedTransactionsCount} egreso(s) de compra y se recalculó el saldo de tus cuentas.`
+                : '';
+              alert(`Repuesto "${name}" eliminado del inventario.${extra}`);
             } else {
               alert('No se pudo eliminar el repuesto: ' + (res?.message || 'Error'));
             }
@@ -4283,6 +4338,23 @@
       });
       applyRolePermissions();
     }
+
+    if (stockSearchInput) {
+      stockSearchInput.addEventListener('input', renderStockTable);
+      stockSearchInput.addEventListener('search', renderStockTable);
+    }
+    document.querySelectorAll('.stock-filter-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        stockFilter = btn.dataset.stockFilter || 'all';
+        document.querySelectorAll('.stock-filter-btn').forEach(b => {
+          const active = b === btn;
+          b.className = active
+            ? 'stock-filter-btn px-3 py-1.5 rounded font-label text-label-md bg-light-secondary-container text-light-on-secondary-container font-bold'
+            : 'stock-filter-btn px-3 py-1.5 rounded font-label text-label-md bg-light-surface-container-low text-light-on-surface-variant hover:bg-light-surface-container';
+        });
+        renderStockTable();
+      });
+    });
 
     // Tabla e ingreso de Uso / Descuento Directo de Repuestos
     function renderUsageTable() {
@@ -4379,19 +4451,180 @@
       });
     }
 
-    // Modal Ingresar Nuevo Repuesto
+    // Modal Ingresar / Editar Repuesto + Categorías y Subcategorías dinámicas
     const partModal = document.getElementById('spare-part-modal');
-    function togglePartModal(show) {
+    const spCatSelect = document.getElementById('sp-category');
+    const spSubcatSelect = document.getElementById('sp-subcategory');
+    const spNewCatBox = document.getElementById('sp-new-cat-box');
+    const spNewCatInput = document.getElementById('sp-new-cat-input');
+    const spNewSubcatBox = document.getElementById('sp-new-subcat-box');
+    const spNewSubcatInput = document.getElementById('sp-new-subcat-input');
+
+    function populateSparePartCategoriesUI(selectedCat = '', selectedSubcat = '') {
+      if (!spCatSelect) return;
+      const map = MotoData.getSparePartCategories ? MotoData.getSparePartCategories() : {};
+      const cats = Object.keys(map);
+      // Asegurar que categorías heredadas (ej. "Motor", "Eléctrico") también se preserven al editar
+      if (selectedCat && !cats.some(c => c.toLowerCase() === selectedCat.toLowerCase())) {
+        cats.unshift(selectedCat);
+      }
+      const prevCat = selectedCat || spCatSelect.value || cats[0] || '';
+      spCatSelect.innerHTML = '';
+      cats.forEach(c => {
+        const opt = document.createElement('option');
+        opt.value = c;
+        opt.textContent = c;
+        spCatSelect.appendChild(opt);
+      });
+      const matchedCat = cats.find(c => c.toLowerCase() === prevCat.toLowerCase()) || cats[0] || '';
+      if (matchedCat) spCatSelect.value = matchedCat;
+      populateSparePartSubcategoriesUI(matchedCat, selectedSubcat);
+    }
+
+    function populateSparePartSubcategoriesUI(catName, selectedSubcat = '') {
+      if (!spSubcatSelect) return;
+      const map = MotoData.getSparePartCategories ? MotoData.getSparePartCategories() : {};
+      const key = Object.keys(map).find(k => k.toLowerCase() === String(catName || '').toLowerCase());
+      const subs = key ? [...map[key]] : [];
+      if (selectedSubcat && !subs.some(s => s.toLowerCase() === selectedSubcat.toLowerCase())) {
+        subs.unshift(selectedSubcat);
+      }
+      spSubcatSelect.innerHTML = '<option value="">-- Sin subcategoría --</option>';
+      subs.forEach(s => {
+        const opt = document.createElement('option');
+        opt.value = s;
+        opt.textContent = s;
+        spSubcatSelect.appendChild(opt);
+      });
+      if (selectedSubcat) {
+        const m = subs.find(s => s.toLowerCase() === selectedSubcat.toLowerCase());
+        spSubcatSelect.value = m || selectedSubcat;
+      }
+    }
+
+    spCatSelect?.addEventListener('change', () => {
+      populateSparePartSubcategoriesUI(spCatSelect.value, '');
+    });
+
+    document.getElementById('btn-toggle-new-sp-cat')?.addEventListener('click', () => {
+      if (!spNewCatBox) return;
+      const hidden = spNewCatBox.classList.contains('hidden');
+      spNewCatBox.classList.toggle('hidden', !hidden);
+      spNewCatBox.classList.toggle('flex', hidden);
+      if (hidden) spNewCatInput?.focus();
+    });
+
+    document.getElementById('btn-save-new-sp-cat')?.addEventListener('click', () => {
+      const val = (spNewCatInput?.value || '').trim();
+      if (!val) {
+        alert('Escribe el nombre de la nueva categoría.');
+        spNewCatInput?.focus();
+        return;
+      }
+      const res = MotoData.addSparePartCategory ? MotoData.addSparePartCategory(val, '') : { success: true, category: val };
+      if (!res || !res.success) {
+        alert('⚠️ ' + (res?.message || 'No se pudo agregar la categoría.'));
+        return;
+      }
+      if (spNewCatInput) spNewCatInput.value = '';
+      spNewCatBox?.classList.add('hidden');
+      spNewCatBox?.classList.remove('flex');
+      populateSparePartCategoriesUI(res.category || val, '');
+    });
+
+    document.getElementById('btn-toggle-new-sp-subcat')?.addEventListener('click', () => {
+      if (!spNewSubcatBox) return;
+      const hidden = spNewSubcatBox.classList.contains('hidden');
+      spNewSubcatBox.classList.toggle('hidden', !hidden);
+      spNewSubcatBox.classList.toggle('flex', hidden);
+      if (hidden) spNewSubcatInput?.focus();
+    });
+
+    document.getElementById('btn-save-new-sp-subcat')?.addEventListener('click', () => {
+      const cat = spCatSelect?.value || '';
+      const val = (spNewSubcatInput?.value || '').trim();
+      if (!cat) {
+        alert('Selecciona primero una categoría.');
+        return;
+      }
+      if (!val) {
+        alert('Escribe el nombre de la nueva subcategoría (ej. Luces, Sensores, Arranque).');
+        spNewSubcatInput?.focus();
+        return;
+      }
+      const res = MotoData.addSparePartCategory ? MotoData.addSparePartCategory(cat, val) : { success: true, category: cat, subcategory: val };
+      if (!res || !res.success) {
+        alert('⚠️ ' + (res?.message || 'No se pudo agregar la subcategoría.'));
+        return;
+      }
+      if (spNewSubcatInput) spNewSubcatInput.value = '';
+      spNewSubcatBox?.classList.add('hidden');
+      spNewSubcatBox?.classList.remove('flex');
+      populateSparePartCategoriesUI(res.category || cat, res.subcategory || val);
+    });
+
+    function togglePartModal(show, editPart = null) {
       if (!partModal) return;
       partModal.classList.toggle('hidden', !show);
       partModal.classList.toggle('flex', show);
       if (show) {
         if (typeof populateDynamicSelects === 'function') populateDynamicSelects();
-        updateSpAccountState();
+        const editKeyInp = document.getElementById('sp-edit-key');
+        const titleEl = document.getElementById('sp-modal-title');
+        const subEl = document.getElementById('sp-modal-subtitle');
+        const originWrap = document.getElementById('sp-origin-wrap');
+        const qtyLabel = document.getElementById('sp-qty-label');
+        const submitBtn = document.getElementById('sp-submit-btn');
+        const accountBox = document.getElementById('sp-account-container');
+        const noticeBox = document.getElementById('sp-initial-notice');
+
+        spNewCatBox?.classList.add('hidden');
+        spNewCatBox?.classList.remove('flex');
+        spNewSubcatBox?.classList.add('hidden');
+        spNewSubcatBox?.classList.remove('flex');
+
+        if (editPart) {
+          if (editKeyInp) editKeyInp.value = editPart.code || editPart.name || '';
+          if (titleEl) titleEl.textContent = 'Editar Repuesto';
+          if (subEl) subEl.textContent = 'Actualiza número de parte, categoría, subcategoría, stock o costo';
+          if (originWrap) originWrap.classList.add('hidden');
+          if (accountBox) accountBox.classList.add('hidden');
+          if (noticeBox) noticeBox.classList.add('hidden');
+          if (qtyLabel) qtyLabel.textContent = 'Stock actual *';
+          if (submitBtn) submitBtn.textContent = 'Guardar Cambios';
+
+          const nameInp = document.getElementById('sp-name');
+          const codeInp = document.getElementById('sp-code');
+          const supInp = document.getElementById('sp-supplier');
+          const qtyInp = document.getElementById('sp-qty');
+          const priceInp = document.getElementById('sp-price');
+          const minInp = document.getElementById('sp-min-stock');
+          if (nameInp) nameInp.value = editPart.name || '';
+          if (codeInp) codeInp.value = editPart.code || '';
+          if (supInp) supInp.value = editPart.supplier || '';
+          if (qtyInp) qtyInp.value = editPart.stock !== undefined ? editPart.stock : (editPart.qty || 0);
+          if (priceInp) priceInp.value = editPart.unitPrice !== undefined ? editPart.unitPrice : (editPart.price || 0);
+          if (minInp) minInp.value = editPart.minStock !== undefined ? editPart.minStock : (editPart.min || 1);
+          populateSparePartCategoriesUI(editPart.category || '', editPart.subcategory || '');
+        } else {
+          if (editKeyInp) editKeyInp.value = '';
+          if (partForm) partForm.reset();
+          const spIni = document.getElementById('sp-tipo-inicial');
+          if (spIni) spIni.checked = true;
+          if (titleEl) titleEl.textContent = 'Ingresar Repuesto a Stock';
+          if (subEl) subEl.textContent = 'Alta de inventario y registro de egreso contable';
+          if (originWrap) originWrap.classList.remove('hidden');
+          if (qtyLabel) qtyLabel.textContent = 'Cantidad a ingresar *';
+          if (submitBtn) submitBtn.textContent = 'Guardar en Inventario';
+          populateSparePartCategoriesUI('', '');
+          updateSpAccountState();
+        }
       }
     }
 
     function updateSpAccountState() {
+      const editKey = document.getElementById('sp-edit-key')?.value || '';
+      if (editKey) return;
       const isCompra = document.getElementById('sp-tipo-compra')?.checked;
       const accountBox = document.getElementById('sp-account-container');
       const noticeBox = document.getElementById('sp-initial-notice');
@@ -4406,7 +4639,7 @@
     document.querySelectorAll('#open-part-modal-btn, .btn-open-spare-modal').forEach(btn => {
       btn.addEventListener('click', (e) => {
         e.preventDefault();
-        togglePartModal(true);
+        togglePartModal(true, null);
       });
     });
     ['close-spare-part-modal-btn', 'close-part-modal-btn'].forEach(id => {
@@ -4420,18 +4653,55 @@
     if (partForm) {
       partForm.addEventListener('submit', (e) => {
         e.preventDefault();
-        const code = (document.getElementById('sp-code') || document.getElementById('part-code'))?.value.trim() || `REP-${Date.now().toString().slice(-4)}`;
+        const editKey = (document.getElementById('sp-edit-key')?.value || '').trim();
+        const rawCode = (document.getElementById('sp-code') || document.getElementById('part-code'))?.value.trim() || '';
         const name = (document.getElementById('sp-name') || document.getElementById('part-name'))?.value.trim();
         if (!name) {
           alert('Por favor ingresa el nombre del repuesto.');
           return;
         }
 
-        const category = (document.getElementById('sp-category') || document.getElementById('part-category'))?.value || 'Lubricantes';
+        const category = (document.getElementById('sp-category') || document.getElementById('part-category'))?.value || 'Sistema Eléctrico';
+        const subcategory = document.getElementById('sp-subcategory')?.value || '';
         const supplier = document.getElementById('sp-supplier')?.value.trim() || '';
         const qty = Number((document.getElementById('sp-qty') || document.getElementById('part-stock'))?.value || 0);
         const minStock = Number((document.getElementById('sp-min-stock') || document.getElementById('part-min'))?.value || 0);
         const unitPrice = Number((document.getElementById('sp-price') || document.getElementById('part-price'))?.value || 0);
+
+        if (editKey) {
+          if (!Number.isFinite(qty) || qty < 0) {
+            alert('El stock no puede ser negativo.');
+            return;
+          }
+          if (!Number.isFinite(minStock) || minStock < 0) {
+            alert('El stock mínimo no puede ser negativo.');
+            return;
+          }
+          if (!Number.isFinite(unitPrice) || unitPrice < 0) {
+            alert('El precio unitario no puede ser negativo.');
+            return;
+          }
+          const res = window.MotoData.updateSparePart(editKey, {
+            code: rawCode,
+            name,
+            category,
+            subcategory,
+            supplier,
+            stock: qty,
+            minStock,
+            unitPrice
+          });
+          if (!res || !res.success) {
+            alert('⚠️ ' + (res?.message || 'No se pudo actualizar el repuesto.'));
+            return;
+          }
+          togglePartModal(false);
+          partForm.reset();
+          renderStockTable();
+          alert(`¡Repuesto "${name}" actualizado correctamente!`);
+          return;
+        }
+
         if (!Number.isFinite(qty) || qty <= 0) {
           alert('Por favor ingresa una cantidad válida mayor a 0.');
           return;
@@ -4454,9 +4724,10 @@
         }
 
         const res = window.MotoData.addSparePart({
-          code,
+          code: rawCode,
           name,
           category,
+          subcategory,
           supplier: supplier || (isCompra ? 'Proveedor' : 'Inventario Inicial'),
           qty,
           unitPrice,
@@ -5253,16 +5524,18 @@
           return;
         }
 
-        if (cost > 0 && account) {
+        if (!editId && cost > 0 && account) {
           const txRes = MotoData.addTransaction({
             type: 'expense',
             account: account,
             plate: plate,
             driver: v.driver || 'Conductor asignado',
             category: 'SOAT / Tecnomecánica',
-            concept: `${editId ? 'Actualización' : 'Renovación'} ${type} ${plate} (${number})`,
+            concept: `Renovación ${type} ${plate} (${number})`,
             amount: cost,
-            date: getTodayISO()
+            date: getTodayISO(),
+            sourceType: 'document',
+            sourceId: (docRes && docRes.id) || ''
           });
           if (txRes && txRes.success === false) {
             alert('⚠️ Documento guardado, pero no se pudo registrar el egreso: ' + txRes.message);
@@ -6857,6 +7130,7 @@
           orderParts.forEach(p => {
             if (MotoData.addPartUsage) {
               MotoData.addPartUsage({
+                orderId: orderRes.id || '',
                 plate: placa,
                 partCode: p.partCode,
                 partName: p.partName,
@@ -6877,7 +7151,9 @@
               category: 'Mantenimiento',
               concept: `${tipo} (Mano de obra): ${serviceName} - ${placa}`,
               amount: laborCost,
-              date: fecha
+              date: fecha,
+              sourceType: 'maintenanceOrder',
+              sourceId: orderRes.id || ''
             });
           }
 
@@ -7007,7 +7283,9 @@
               category: 'SOAT / Tecnomecánica',
               concept: `Renovación ${tipo} ${placa} (${numero})`,
               amount: val,
-              date: MotoData.getTodayLocalISO ? MotoData.getTodayLocalISO() : new Date().toISOString().split('T')[0]
+              date: MotoData.getTodayLocalISO ? MotoData.getTodayLocalISO() : new Date().toISOString().split('T')[0],
+              sourceType: 'document',
+              sourceId: (docRes && docRes.id) || ''
             });
           }
 
