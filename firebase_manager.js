@@ -808,6 +808,54 @@ window.MotoData = {
     return { success: true, category: existingKey, subcategory: cleanSub };
   },
 
+  getDefaultCorrectiveSystems() {
+    return [
+      'Motor',
+      'Transmisión y Embrague',
+      'Sistema Eléctrico',
+      'Frenos',
+      'Suspensión y Chasis',
+      'Dirección',
+      'Combustible / Carburación',
+      'Llantas y Rines',
+      'Carrocería'
+    ];
+  },
+
+  getCorrectiveSystems() {
+    const data = this.getCleanData();
+    const defaults = this.getDefaultCorrectiveSystems();
+    const custom = (data.settings && Array.isArray(data.settings.correctiveSystems))
+      ? data.settings.correctiveSystems
+      : [];
+    const merged = [...defaults];
+    custom.forEach(s => {
+      const clean = String(s || '').trim();
+      if (clean && !merged.some(x => x.toLowerCase() === clean.toLowerCase())) {
+        merged.push(clean);
+      }
+    });
+    return merged;
+  },
+
+  addCorrectiveSystem(systemName) {
+    const chk = this.canDo('create');
+    if (!chk.ok) return { success: false, message: chk.message };
+    const clean = String(systemName || '').trim();
+    if (!clean) return { success: false, message: 'Ingresa el nombre del sistema.' };
+    const data = this.getCleanData();
+    if (!data.settings) data.settings = {};
+    if (!Array.isArray(data.settings.correctiveSystems)) data.settings.correctiveSystems = [];
+    const existing = this.getCorrectiveSystems().find(s => s.toLowerCase() === clean.toLowerCase());
+    if (existing) {
+      return { success: true, system: existing };
+    }
+    data.settings.correctiveSystems.push(clean);
+    this.logAudit('Creación', 'Mantenimientos', `Agregó sistema correctivo "${clean}"`, true);
+    this.persist();
+    return { success: true, system: clean };
+  },
+
   addSparePart(partData) {
     const chk = this.canDo('manage_inventory');
     if (!chk.ok) return { success: false, message: chk.message };

@@ -6925,39 +6925,126 @@
     syncMantEquipo();
     renderOrderParts();
 
+    const mantPrevSearch = document.getElementById('mant-prev-search');
+    const mantPrevCount = document.getElementById('mant-prev-count');
+    const mantPrevBlock = document.getElementById('mant-preventive-block');
+    const mantCorrBlock = document.getElementById('mant-corrective-block');
+    const mantCorrSysSelect = document.getElementById('mant-corrective-system');
+    const mantNewCorrSysBox = document.getElementById('mant-new-corr-sys-box');
+    const mantNewCorrSysInput = document.getElementById('mant-new-corr-sys-input');
+    const mantCorrWorkInput = document.getElementById('mant-corrective-work');
+
+    function normalizeSearchText(str) {
+      return String(str || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .trim();
+    }
+
+    function matchesPreventiveQuery(serviceName, rawQuery) {
+      const q = normalizeSearchText(rawQuery);
+      if (!q) return true;
+      const hay = normalizeSearchText(serviceName);
+      if (hay.includes(q)) return true;
+      const stop = new Set(['de', 'del', 'la', 'el', 'los', 'las', 'a', 'en', 'y', 'por', 'para']);
+      const tokens = q.split(/\s+/).filter(w => w && !stop.has(w));
+      if (tokens.length === 0) return true;
+      return tokens.every(tok => hay.includes(tok));
+    }
+
+    function populateCorrectiveSystemsUI(selectedSys = '') {
+      if (!mantCorrSysSelect) return;
+      const systems = MotoData.getCorrectiveSystems ? MotoData.getCorrectiveSystems() : ['Motor', 'Transmisión y Embrague', 'Sistema Eléctrico', 'Frenos'];
+      const prev = selectedSys || mantCorrSysSelect.value || systems[0] || '';
+      mantCorrSysSelect.innerHTML = '';
+      systems.forEach(s => {
+        const opt = document.createElement('option');
+        opt.value = s;
+        opt.textContent = s;
+        mantCorrSysSelect.appendChild(opt);
+      });
+      const match = systems.find(s => s.toLowerCase() === prev.toLowerCase());
+      if (match) mantCorrSysSelect.value = match;
+    }
+
+    document.getElementById('btn-toggle-new-corr-sys')?.addEventListener('click', () => {
+      if (!mantNewCorrSysBox) return;
+      const hidden = mantNewCorrSysBox.classList.contains('hidden');
+      mantNewCorrSysBox.classList.toggle('hidden', !hidden);
+      mantNewCorrSysBox.classList.toggle('flex', hidden);
+      if (hidden) mantNewCorrSysInput?.focus();
+    });
+
+    document.getElementById('btn-save-new-corr-sys')?.addEventListener('click', () => {
+      const val = (mantNewCorrSysInput?.value || '').trim();
+      if (!val) {
+        alert('Escribe el nombre del nuevo sistema.');
+        mantNewCorrSysInput?.focus();
+        return;
+      }
+      const res = MotoData.addCorrectiveSystem ? MotoData.addCorrectiveSystem(val) : { success: true, system: val };
+      if (!res || !res.success) {
+        alert('⚠️ ' + (res?.message || 'No se pudo agregar el sistema.'));
+        return;
+      }
+      if (mantNewCorrSysInput) mantNewCorrSysInput.value = '';
+      mantNewCorrSysBox?.classList.add('hidden');
+      mantNewCorrSysBox?.classList.remove('flex');
+      populateCorrectiveSystemsUI(res.system || val);
+    });
+
     function populateMantServiceOptions() {
       if (!mantServiceSelect) return;
       const types = MotoData.getMaintenanceTypes ? MotoData.getMaintenanceTypes() : [];
+      const preventiveTypes = types.filter(t => !(String(t.classification || '').toLowerCase().includes('correctivo') || t.controlType === 'none'));
+      const query = mantPrevSearch ? mantPrevSearch.value : '';
+      const filtered = preventiveTypes.filter(t => matchesPreventiveQuery(t.name, query));
       const currentVal = mantServiceSelect.value;
       mantServiceSelect.innerHTML = '';
 
-      types.forEach(t => {
-        const opt = document.createElement('option');
-        opt.value = t.id;
-        const isCorr = String(t.classification || '').toLowerCase().includes('correctivo') || t.controlType === 'none';
-        const isDays = (t.controlType || 'dias') === 'dias';
-        if (isCorr) {
-          opt.textContent = `${t.name} (Correctivo — Sin tiempo de control)`;
-          opt.dataset.days = 0;
-          opt.dataset.km = 0;
-          opt.dataset.control = 'none';
-        } else {
+      if (filtered.length === 0) {
+        const emptyOpt = document.createElement('option');
+        emptyOpt.value = '';
+        emptyOpt.textContent = query.trim()
+          ? `Sin preventivos que coincidan con "${query.trim()}"`
+          : '-- No hay mantenimientos preventivos configurados --';
+        mantServiceSelect.appendChild(emptyOpt);
+      } else {
+        filtered.forEach(t => {
+          const opt = document.createElement('option');
+          opt.value = t.id;
+          const isDays = (t.controlType || 'dias') === 'dias';
           const freqText = isDays ? `Cada ${t.frequencyDays || 30} días` : `Cada ${t.frequencyKm || 3000} km`;
-          opt.textContent = `${t.name} (${freqText} - ${t.classification})`;
+          opt.textContent = `${t.name} (${freqText})`;
           opt.dataset.days = t.frequencyDays || 30;
           opt.dataset.km = t.frequencyKm || 3000;
           opt.dataset.control = t.controlType || 'dias';
+          opt.dataset.labor = t.estLabor || 0;
+          opt.dataset.name = t.name;
+          opt.dataset.class = 'Preventivo';
+          mantServiceSelect.appendChild(opt);
+        });
+      }
+
+      if (mantPrevCount) {
+        if (query.trim()) {
+          mantPrevCount.textContent = `${filtered.length} resultado${filtered.length === 1 ? '' : 's'}`;
+          mantPrevCount.classList.remove('hidden');
+        } else {
+          mantPrevCount.classList.add('hidden');
         }
-        opt.dataset.labor = t.estLabor || 0;
-        opt.dataset.name = t.name;
-        opt.dataset.class = t.classification || 'Preventivo';
-        mantServiceSelect.appendChild(opt);
-      });
+      }
 
       if (currentVal && Array.from(mantServiceSelect.options).some(o => o.value === currentVal)) {
         mantServiceSelect.value = currentVal;
       }
       calcNextMaintenanceDate();
+    }
+
+    if (mantPrevSearch) {
+      mantPrevSearch.addEventListener('input', populateMantServiceOptions);
+      mantPrevSearch.addEventListener('search', populateMantServiceOptions);
     }
 
     function calcNextMaintenanceDate() {
@@ -7014,24 +7101,37 @@
     const syncFormMantStatusVisibility = () => {
       if (!mantClassSel) return;
       const isCorr = String(mantClassSel.value || '').toLowerCase().includes('correctivo');
+      if (mantPrevBlock) {
+        mantPrevBlock.classList.toggle('hidden', isCorr);
+        mantPrevBlock.classList.toggle('flex', !isCorr);
+      }
+      if (mantCorrBlock) {
+        mantCorrBlock.classList.toggle('hidden', !isCorr);
+        mantCorrBlock.classList.toggle('flex', isCorr);
+      }
       if (mantCorrStatusWrap) mantCorrStatusWrap.classList.toggle('hidden', !isCorr);
       if (mantNextScheduleBox) mantNextScheduleBox.classList.toggle('hidden', isCorr);
       if (mantRemindersWrap) mantRemindersWrap.classList.toggle('hidden', isCorr);
+      if (isCorr) {
+        populateCorrectiveSystemsUI();
+        if (mantNextDateInput) mantNextDateInput.value = '';
+      } else {
+        calcNextMaintenanceDate();
+      }
     };
 
     if (mantServiceSelect) {
       mantServiceSelect.addEventListener('change', () => {
-        const opt = mantServiceSelect.options[mantServiceSelect.selectedIndex];
-        if (opt && mantClassSel && opt.dataset.class) {
-          mantClassSel.value = opt.dataset.class;
-        }
-        syncFormMantStatusVisibility();
         calcNextMaintenanceDate();
       });
     }
 
     populateMantServiceOptions();
-    window.addEventListener('motocontrol-data-updated', populateMantServiceOptions);
+    populateCorrectiveSystemsUI();
+    window.addEventListener('motocontrol-data-updated', () => {
+      populateMantServiceOptions();
+      populateCorrectiveSystemsUI();
+    });
 
     if (mantClassSel) {
       mantClassSel.addEventListener('change', syncFormMantStatusVisibility);
@@ -7075,9 +7175,36 @@
         const fecha = (fechaInput?.value || '').trim() || getTodayISO();
         if (fechaInput && !fechaInput.value) fechaInput.value = fecha;
 
-        const opt = mantServiceSelect?.options[mantServiceSelect.selectedIndex];
-        const serviceName = opt?.dataset.name || opt?.text || 'Mantenimiento Preventivo';
-        const tipo = (document.getElementById('mant-clasificacion') || document.getElementById('tipo-mantenimiento'))?.value || (opt?.dataset.class || 'Preventivo');
+        const tipo = (document.getElementById('mant-clasificacion') || document.getElementById('tipo-mantenimiento'))?.value || 'Preventivo';
+        const isCorr = String(tipo).toLowerCase().includes('correctivo');
+        let serviceName = 'Mantenimiento Preventivo';
+        let correctiveSystem = '';
+        const descInput = document.getElementById('proximo-preventivo') || document.getElementById('descripcion-trabajo');
+        let desc = '';
+
+        if (isCorr) {
+          correctiveSystem = (mantCorrSysSelect?.value || '').trim() || 'General';
+          const corrWork = (mantCorrWorkInput?.value || '').trim();
+          if (!corrWork) {
+            alert('⚠️ Por favor describe qué trabajo o reparación correctiva se realizó (ej. Cambio de volante de inercia en el motor).');
+            mantCorrWorkInput?.focus();
+            mantCorrWorkInput?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            return;
+          }
+          serviceName = `${correctiveSystem}: ${corrWork}`;
+          const extraNotes = (descInput?.value || '').trim();
+          desc = extraNotes ? `${corrWork} — ${extraNotes}` : corrWork;
+        } else {
+          const opt = mantServiceSelect?.options[mantServiceSelect.selectedIndex];
+          if (!opt || !opt.value) {
+            alert('⚠️ Por favor selecciona un mantenimiento preventivo de la lista.');
+            mantServiceSelect?.focus();
+            return;
+          }
+          serviceName = opt.dataset.name || opt.text || 'Mantenimiento Preventivo';
+          desc = descInput?.value.trim() || serviceName;
+        }
+
         const costoInput = (document.getElementById('mano-obra') || document.getElementById('costo-estimado'));
         const laborCost = Number(costoInput?.value || 0);
         if (!Number.isFinite(laborCost) || laborCost < 0) {
@@ -7086,8 +7213,6 @@
         }
         const partsTotal = orderParts.reduce((s, p) => s + (p.qty * p.unitPrice), 0);
         const totalCost = laborCost + partsTotal;
-        const descInput = document.getElementById('proximo-preventivo') || document.getElementById('descripcion-trabajo');
-        const desc = descInput?.value.trim() || serviceName;
         const cuenta = document.getElementById('cuenta-pago')?.value || '';
         const nextDate = mantNextDateInput?.value || '';
         const km = Number(document.getElementById('mant-km')?.value || 0);
@@ -7101,7 +7226,6 @@
         const v = vehicles.find(veh => veh.plate === placa) || {};
 
         try {
-          const isCorr = String(tipo).toLowerCase().includes('correctivo');
           const mantStatus = isCorr
             ? (document.getElementById('mant-corrective-status')?.value || 'done')
             : 'valid';
@@ -7110,6 +7234,7 @@
             plate: placa,
             driver: v.driver || 'Conductor asignado',
             type: tipo,
+            system: correctiveSystem,
             serviceName: serviceName,
             partsUsed: partsSummary,
             desc: desc,
@@ -7159,6 +7284,9 @@
 
           formMantenimiento.reset();
           if (mantFechaInput) mantFechaInput.value = getTodayISO();
+          if (mantPrevSearch) mantPrevSearch.value = '';
+          populateMantServiceOptions();
+          syncFormMantStatusVisibility();
           orderParts = [];
           renderOrderParts();
           alert(`¡Orden de mantenimiento para ${placa} (${serviceName}) guardada exitosamente!${partsTotal > 0 ? '\n(Los repuestos se descontaron del inventario sin duplicar el cobro en caja.)' : ''}`);

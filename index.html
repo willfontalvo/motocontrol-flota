@@ -2314,11 +2314,16 @@ El conductor asignado es el mismo dueño / propietario del vehículo
 <input class="w-full rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-mono text-mono-md tabular-nums px-gutter-sm py-2.5 focus:border-light-primary focus:ring-light-primary" id="mant-km" min="0" name="km" type="number" value="0"/>
 </div>
 </div>
-<!-- Dynamic Service Type Selection with Interval Calculation -->
-<div class="flex flex-col gap-gutter-xs pt-gutter-xs">
-<div class="flex items-center justify-between">
-<label class="font-label text-label-md text-light-on-surface font-semibold" for="mant-service-type">Tipo de Servicio Realizado *</label>
+<!-- Bloque PREVENTIVO: Buscador + Lista solo de Preventivos + Próxima fecha y recordatorios -->
+<div class="flex flex-col gap-gutter-xs pt-gutter-xs" id="mant-preventive-block">
+<div class="flex items-center justify-between gap-2">
+<label class="font-label text-label-md text-light-on-surface font-semibold" for="mant-service-type">Mantenimiento Preventivo *</label>
 <button type="button" class="text-xs text-light-primary hover:underline font-label cursor-pointer" id="btn-open-intervals-from-form">Ajustar frecuencias (Días / Km)</button>
+</div>
+<div class="relative">
+<i aria-hidden="true" class="ti ti-search text-[16px] text-light-on-surface-variant absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+<input autocomplete="off" class="w-full pl-9 pr-24 py-2 rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-body text-body-sm placeholder:text-light-outline focus:border-light-primary focus:ring-light-primary" id="mant-prev-search" placeholder="Buscar preventivo (ej. cambio de aceite, frenos, llantas)..." type="search"/>
+<span class="hidden text-[11px] font-label font-semibold text-light-primary absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" id="mant-prev-count"></span>
 </div>
 <select class="w-full rounded border-2 border-light-primary bg-light-surface text-light-on-surface font-body text-body-md px-gutter-sm py-2.5 focus:border-light-primary focus:ring-light-primary" id="mant-service-type">
 </select>
@@ -2344,6 +2349,25 @@ El conductor asignado es el mismo dueño / propietario del vehículo
 <button class="mc-rem-chip" data-days="3" type="button">3 días antes</button>
 <button class="mc-rem-chip is-selected" data-days="1" type="button">1 día antes</button>
 </div>
+</div>
+</div>
+<!-- Bloque CORRECTIVO: Sistema + Agregar Sistema + Descripción libre del trabajo realizado -->
+<div class="hidden flex-col gap-gutter-sm pt-gutter-xs" id="mant-corrective-block">
+<div class="flex flex-col gap-1">
+<div class="flex items-center justify-between gap-2">
+<label class="font-label text-label-md text-light-on-surface font-semibold" for="mant-corrective-system">Sistema intervenido *</label>
+<button class="text-xs font-label font-semibold text-light-primary hover:underline inline-flex items-center gap-0.5 cursor-pointer" id="btn-toggle-new-corr-sys" type="button"><i class="ti ti-plus text-[14px]"></i>Agregar sistema</button>
+</div>
+<select class="w-full rounded border-2 border-light-primary bg-light-surface text-light-on-surface font-body text-body-md px-gutter-sm py-2.5 focus:border-light-primary focus:ring-light-primary" id="mant-corrective-system">
+</select>
+<div class="hidden items-center gap-1.5 mt-1" id="mant-new-corr-sys-box">
+<input class="flex-1 min-w-0 rounded border border-light-outline-variant bg-light-surface text-light-on-surface px-3 py-1.5 text-sm focus:border-light-primary" id="mant-new-corr-sys-input" placeholder="Ej. Sistema de Escape, Diferencial..." type="text"/>
+<button class="px-3 py-1.5 rounded bg-light-primary text-light-on-primary text-xs font-semibold hover:bg-light-primary-container" id="btn-save-new-corr-sys" type="button">Agregar</button>
+</div>
+</div>
+<div class="flex flex-col gap-1">
+<label class="font-label text-label-md text-light-on-surface font-semibold" for="mant-corrective-work">¿Qué trabajo o reparación se realizó? *</label>
+<textarea class="w-full rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-body text-body-md px-gutter-sm py-2 focus:border-light-primary focus:ring-light-primary" id="mant-corrective-work" placeholder="Ej. Cambio de volante de inercia en el motor, ajuste de piñón de arranque..." rows="2"></textarea>
 </div>
 </div>
 </section>
