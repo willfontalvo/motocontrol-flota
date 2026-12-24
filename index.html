@@ -724,205 +724,187 @@ Limpiar
 <span class="font-mono font-bold" id="dashboard-active-filter-stats"></span>
 </div>
 </section>
-<!-- KPI Summary Grid -->
-<section aria-label="Indicadores principales" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-gutter-md items-stretch">
-<article class="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col justify-between gap-gutter-sm" data-component-id="card-outlined" data-component-type="card" data-component-variant="outlined">
-<header class="flex items-center justify-between gap-gutter-sm">
-<span class="font-label text-label-md text-light-on-surface-variant" data-design-text-token="label-md">Ingresos totales</span>
-<span class="mc-kpi-icon-box"><img alt="" aria-hidden="true" class="w-full h-full mc-icon-img" src="assets/icons/recaudo.png?v=3"/></span>
+<!-- KPI Summary Grid (5 Executive Cards) -->
+<section aria-label="Indicadores principales" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-gutter-md items-stretch">
+<!-- Card 1: Ingresos del Período + Sparkline -->
+<article class="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-xl p-4 flex flex-col justify-between gap-2 shadow-xs">
+<header class="flex items-start justify-between gap-2">
+<span class="font-label text-xs font-bold text-light-on-surface-variant">Ingresos del Período</span>
+<span class="font-label text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 tabular-nums whitespace-nowrap" id="kpi-income-delta">0 reg.</span>
 </header>
-<div class="flex items-center justify-between gap-gutter-sm flex-wrap">
-<p class="font-headline text-headline-md text-light-on-surface tabular-nums" data-design-text-token="headline-md" id="kpi-income">$ 0</p>
-<span class="font-label text-label-sm px-2 py-0.5 rounded-full bg-success-container text-on-success-container tabular-nums whitespace-nowrap" data-design-text-token="label-sm" id="kpi-income-delta">+0,0%</span>
+<div>
+<p class="font-headline text-xl font-extrabold text-emerald-700 tabular-nums tracking-tight" id="kpi-income">$ 0</p>
+<p class="font-body text-[11px] text-light-outline mt-0.5" id="kpi-income-sub">COP recaudados</p>
 </div>
-<p class="font-body text-body-sm text-light-outline" data-design-text-token="body-sm" id="kpi-income-sub">Tarifas diarias recaudadas</p>
+<div class="w-full h-11" id="spark-income-svg"></div>
 </article>
-<article class="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col justify-between gap-gutter-sm" data-component-id="card-outlined" data-component-type="card" data-component-variant="outlined">
-<header class="flex items-center justify-between gap-gutter-sm">
-<span class="font-label text-label-md text-light-on-surface-variant" data-design-text-token="label-md">Gastos totales</span>
-<span class="mc-kpi-icon-box is-rose"><img alt="" aria-hidden="true" class="w-full h-full mc-icon-img" src="assets/icons/gastos.png?v=3"/></span>
+<!-- Card 2: Gastos Operativos + Sparkline -->
+<article class="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-xl p-4 flex flex-col justify-between gap-2 shadow-xs">
+<header class="flex items-start justify-between gap-2">
+<span class="font-label text-xs font-bold text-light-on-surface-variant">Gastos Operativos</span>
+<span class="font-label text-[11px] font-bold px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 tabular-nums whitespace-nowrap" id="kpi-expense-delta">0 egresos</span>
 </header>
-<div class="flex items-center justify-between gap-gutter-sm flex-wrap">
-<p class="font-headline text-headline-md text-light-on-surface tabular-nums" data-design-text-token="headline-md" id="kpi-expense">$ 0</p>
-<span class="font-label text-label-sm px-2 py-0.5 rounded-full bg-warning-container text-on-warning-container tabular-nums whitespace-nowrap" data-design-text-token="label-sm" id="kpi-expense-delta">0,0%</span>
+<div>
+<p class="font-headline text-xl font-extrabold text-rose-700 tabular-nums tracking-tight" id="kpi-expense">$ 0</p>
+<p class="font-body text-[11px] text-light-outline mt-0.5" id="kpi-expense-sub">Taller, repuestos y pólizas</p>
 </div>
-<p class="font-body text-body-sm text-light-outline" data-design-text-token="body-sm" id="kpi-expense-sub">Preventivos, correctivos y SOAT</p>
+<div class="w-full h-11" id="spark-expense-svg"></div>
 </article>
-<article class="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col justify-between gap-gutter-sm" data-component-id="card-outlined" data-component-type="card" data-component-variant="outlined">
-<header class="flex items-center justify-between gap-gutter-sm">
-<span class="font-label text-label-md text-light-on-surface-variant" data-design-text-token="label-md">Balance neto</span>
-<span class="mc-kpi-icon-box"><img alt="" aria-hidden="true" class="w-full h-full mc-icon-img" src="assets/icons/cuentas.png?v=3"/></span>
+<!-- Card 3: Flujo de Caja Neto + Barra de Equilibrio -->
+<article class="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-xl p-4 flex flex-col justify-between gap-2 shadow-xs">
+<header class="flex items-start justify-between gap-2">
+<span class="font-label text-xs font-bold text-light-on-surface-variant">Flujo de Caja Neto</span>
+<span class="font-label text-[11px] font-bold px-2 py-0.5 rounded-full bg-light-secondary-container text-light-on-secondary-container whitespace-nowrap" id="kpi-balance-status">Disponible</span>
 </header>
-<div class="flex items-center justify-between gap-gutter-sm flex-wrap">
-<p class="font-headline text-headline-md text-light-primary tabular-nums" data-design-text-token="headline-md" id="kpi-balance">$ 0</p>
-<span class="font-label text-label-sm px-2 py-0.5 rounded-full bg-light-secondary-container text-light-on-secondary-container whitespace-nowrap" data-design-text-token="label-sm" id="kpi-balance-status">Disponible</span>
+<div>
+<p class="font-headline text-xl font-extrabold text-light-primary tabular-nums tracking-tight" id="kpi-balance">$ 0</p>
+<p class="font-body text-[11px] text-light-outline mt-0.5" id="kpi-balance-sub">Ingresos menos egresos</p>
 </div>
-<p class="font-body text-body-sm text-light-outline" data-design-text-token="body-sm">Disponible consolidado en cuentas</p>
+<div class="flex flex-col gap-1 pt-1" id="kpi-balance-bar">
+<div class="w-full h-2.5 rounded-full bg-light-surface-container overflow-hidden flex">
+<div class="h-full bg-emerald-500 transition-all duration-300" style="width: 50%"></div>
+</div>
+</div>
 </article>
-<article class="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col justify-between gap-gutter-sm" data-component-id="card-outlined" data-component-type="card" data-component-variant="outlined">
-<header class="flex items-center justify-between gap-gutter-sm">
-<span class="font-label text-label-md text-light-on-surface-variant" data-design-text-token="label-md">Flota y tarifa base</span>
-<span class="mc-kpi-icon-box"><img alt="" aria-hidden="true" class="w-full h-full mc-icon-img" src="assets/icons/flota.png?v=3"/></span>
+<!-- Card 4: Cuentas Disponibles + Mini Desglose -->
+<article class="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-xl p-4 flex flex-col justify-between gap-2 shadow-xs">
+<header class="flex items-start justify-between gap-2">
+<span class="font-label text-xs font-bold text-light-on-surface-variant">Cuentas Disponibles</span>
+<a class="text-[11px] font-label font-semibold text-light-primary hover:underline" href="#gastos">Gestionar</a>
 </header>
-<div class="flex items-center justify-between gap-gutter-sm flex-wrap">
-<p class="font-headline text-headline-md text-light-on-surface tabular-nums" data-design-text-token="headline-md" id="kpi-fleet-count">0 / 0</p>
-<span class="font-label text-label-sm px-2 py-0.5 rounded-full bg-light-surface-container text-light-on-surface-variant tabular-nums whitespace-nowrap" data-design-text-token="label-sm" id="kpi-fleet-rate">$ 0/día</span>
+<div>
+<p class="font-headline text-xl font-extrabold text-light-on-surface tabular-nums tracking-tight" id="kpi-accounts-total">$ 0</p>
+<p class="font-body text-[11px] text-light-outline mt-0.5" id="dashboard-accounts-count">0 cuentas activas</p>
 </div>
-<p class="font-body text-body-sm text-light-outline" data-design-text-token="body-sm" id="kpi-fleet-sub">Sin motocarros registrados</p>
+<div class="flex flex-wrap items-center gap-x-3 gap-y-1 pt-2 border-t border-light-outline-variant/60 text-[11px]" id="dashboard-accounts-container">
+<!-- Populated dynamically -->
+</div>
+</article>
+<!-- Card 5: Eficiencia de Recaudo Diario (Anillo Circular) -->
+<article class="h-full bg-light-surface-container-lowest border border-light-outline-variant rounded-xl p-4 flex flex-col justify-between gap-2 shadow-xs">
+<header class="flex items-center justify-between gap-2">
+<span class="font-label text-xs font-bold text-light-on-surface-variant">Eficiencia Recaudo Hoy</span>
+<span class="font-mono text-[11px] font-semibold text-light-outline" id="kpi-fleet-rate">$ 0/día</span>
+</header>
+<div class="flex items-center gap-3">
+<div class="w-14 h-14 shrink-0" id="kpi-collection-ring"></div>
+<div class="min-w-0 flex-1 flex flex-col gap-1">
+<p class="font-headline text-base font-extrabold text-light-on-surface leading-tight" id="kpi-fleet-count">0 de 0</p>
+<p class="text-[11px] text-light-on-surface-variant leading-tight" id="kpi-fleet-sub">unidades pagadas hoy</p>
+<div class="w-full h-1.5 rounded-full bg-light-surface-container overflow-hidden">
+<div class="h-full rounded-full bg-light-primary transition-all duration-300" id="kpi-collection-bar" style="width: 0%"></div>
+</div>
+<p class="font-mono text-[10px] text-light-outline truncate" id="kpi-collection-meta">$0 / $0 meta</p>
+</div>
+</div>
 </article>
 </section>
-<!-- Income vs Expenses Chart & Money Accounts -->
-<!-- Main Chart & Money Accounts -->
-<section class="grid grid-cols-1 xl:grid-cols-12 gap-gutter-lg items-start">
-<!-- Interactive Income vs Expenses Chart (8 cols) -->
-<article class="xl:col-span-8 bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md">
+<!-- Row 2: Distribución de Gastos (Aro) + Rentabilidad Neta por Motocarro (Divergente) -->
+<section class="grid grid-cols-1 xl:grid-cols-12 gap-gutter-lg items-stretch">
+<!-- Distribución de Gastos del Período (Aro de Gastos) -->
+<article class="xl:col-span-6 bg-light-surface-container-lowest border border-light-outline-variant rounded-xl p-gutter-lg flex flex-col justify-between gap-gutter-md shadow-xs min-w-0">
+<header class="flex flex-wrap items-center justify-between gap-2">
+<div>
+<h2 class="font-headline text-headline-sm text-light-on-surface font-bold">Distribución de Gastos del Período</h2>
+<p class="font-body text-body-sm text-light-on-surface-variant">Participación por categoría (Aro de gastos)</p>
+</div>
+<span class="font-label text-xs font-semibold px-2.5 py-0.5 rounded-full bg-light-surface-container text-light-on-surface-variant" id="expense-donut-badge">0 categorías</span>
+</header>
+<div class="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center">
+<div class="sm:col-span-5 flex items-center justify-center" id="expense-donut-chart"></div>
+<div class="sm:col-span-7 flex flex-col gap-2.5" id="expense-donut-legend"></div>
+</div>
+</article>
+<!-- Rentabilidad Neta por Motocarro (Barras Divergentes: Ingresos vs Gastos + Repuestos) -->
+<article class="xl:col-span-6 bg-light-surface-container-lowest border border-light-outline-variant rounded-xl p-gutter-lg flex flex-col justify-between gap-gutter-md shadow-xs min-w-0">
+<header class="flex flex-wrap items-center justify-between gap-2">
+<div>
+<h2 class="font-headline text-headline-sm text-light-on-surface font-bold">Rentabilidad Neta por Motocarro</h2>
+<p class="font-body text-body-sm text-light-on-surface-variant">Ingresos menos gastos y repuestos invertidos por unidad</p>
+</div>
+<span class="font-label text-sm font-extrabold text-light-primary tabular-nums" id="profitability-margin-badge">0%</span>
+</header>
+<div class="flex flex-col gap-3" id="profitability-by-unit-chart"></div>
+</article>
+</section>
+<!-- Row 3: Evolución de Flujo de Caja (Área Suave SVG) -->
+<section class="bg-light-surface-container-lowest border border-light-outline-variant rounded-xl p-gutter-lg flex flex-col gap-gutter-md shadow-xs">
 <header class="flex flex-wrap items-center justify-between gap-gutter-sm">
 <div>
-<h2 class="font-headline text-headline-sm text-light-on-surface" data-design-text-token="headline-sm">Ingresos vs. Gastos</h2>
-<p class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm" id="chart-period-label">Comparativa por semana (Todos los movimientos)</p>
+<h2 class="font-headline text-headline-sm text-light-on-surface font-bold">Evolución de Ingresos vs. Gastos</h2>
+<p class="font-body text-body-sm text-light-on-surface-variant" id="chart-period-label">Tendencia acumulada del período</p>
 </div>
 <div class="flex items-center gap-gutter-md">
-<span class="inline-flex items-center gap-1.5">
-<span class="w-3 h-3 rounded-sm bg-light-primary inline-block"></span>
-<span class="font-label text-label-sm text-light-on-surface-variant" data-design-text-token="label-sm">Ingresos</span>
+<span class="inline-flex items-center gap-1.5 text-xs font-label text-light-on-surface-variant">
+<span class="w-3 h-3 rounded-full bg-emerald-600 inline-block"></span>Ingresos
 </span>
-<span class="inline-flex items-center gap-1.5">
-<span class="w-3 h-3 rounded-sm bg-light-tertiary-container inline-block"></span>
-<span class="font-label text-label-sm text-light-on-surface-variant" data-design-text-token="label-sm">Gastos</span>
+<span class="inline-flex items-center gap-1.5 text-xs font-label text-light-on-surface-variant">
+<span class="w-3 h-3 rounded-full bg-rose-500 inline-block"></span>Gastos
 </span>
 </div>
 </header>
-<!-- Bar Chart Container -->
-<div class="grid grid-cols-4 gap-gutter-md items-end pt-gutter-md pb-gutter-xs border-b border-light-outline-variant min-h-[195px]" id="cashflow-chart">
-<!-- Populated by JS -->
-</div>
-</article>
-<!-- Accounts Where Money Enters / Leaves (4 cols) -->
-<article class="xl:col-span-4 bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-sm">
-<header class="flex items-center justify-between gap-gutter-sm">
-<div>
-<h2 class="font-headline text-headline-sm text-light-on-surface" data-design-text-token="headline-sm">Cuentas de dinero</h2>
-<p class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Saldos donde ingresa o sale dinero</p>
-</div>
-<span class="mc-kpi-icon-box"><img alt="" aria-hidden="true" class="w-full h-full mc-icon-img" src="assets/icons/cuentas.png?v=3"/></span>
-</header>
-<div class="flex flex-col gap-2" id="dashboard-accounts-container">
-<!-- Populated dynamically by JS -->
-</div>
-<footer class="pt-gutter-xs border-t border-light-outline-variant flex items-center justify-between">
-<span class="font-body text-body-sm text-light-outline" data-design-text-token="body-sm" id="dashboard-accounts-count">0 cuentas activas</span>
-<a class="font-label text-label-md text-light-primary hover:underline" href="#gastos">
-<span data-design-text-token="label-md">Administrar cuentas</span>
-</a>
-</footer>
-</article>
+<div class="w-full min-h-[200px]" id="cashflow-chart"></div>
 </section>
-<!-- Income & Expenses by Motocarro Charts -->
-<section aria-label="Ingresos y gastos por motocarro" class="grid grid-cols-1 xl:grid-cols-12 gap-gutter-lg items-stretch">
-<!-- Ingresos por motocarro (6 cols) -->
-<article class="xl:col-span-6 bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col justify-between gap-gutter-md min-w-0">
-<header class="flex flex-wrap items-center justify-between gap-gutter-sm">
-<div>
-<h2 class="font-headline text-headline-sm text-light-on-surface" data-design-text-token="headline-sm">Ingresos por motocarro</h2>
-<p class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Recaudo acumulado por unidad en el período</p>
-</div>
-<span class="font-label text-label-sm px-2.5 py-0.5 rounded-full bg-success-container text-on-success-container whitespace-nowrap" data-design-text-token="label-sm">Top 6 unidades</span>
-</header>
-<div class="flex flex-col gap-gutter-sm" id="income-by-unit-chart">
-<!-- Populated by JS -->
-</div>
-</article>
-<!-- Gastos por motocarro (6 cols) -->
-<article class="xl:col-span-6 bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col justify-between gap-gutter-md min-w-0">
-<header class="flex flex-wrap items-center justify-between gap-gutter-sm">
-<div>
-<h2 class="font-headline text-headline-sm text-light-on-surface" data-design-text-token="headline-sm">Gastos por motocarro</h2>
-<p class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Mantenimientos, repuestos y pólizas por unidad</p>
-</div>
-<span class="font-label text-label-sm px-2.5 py-0.5 rounded-full bg-warning-container text-on-warning-container whitespace-nowrap" data-design-text-token="label-sm">Top 6 egresos</span>
-</header>
-<div class="flex flex-col gap-gutter-sm" id="expense-by-unit-chart">
-<!-- Populated by JS -->
-</div>
-</article>
-</section>
-<!-- Maintenance Schedule & Document Expiration Watchlist -->
+<!-- Row 4: Vigencia Documental (Semicírculo + Cards) + Salud de Mantenimientos Preventivos -->
 <section class="grid grid-cols-1 xl:grid-cols-12 gap-gutter-lg items-stretch">
-<!-- Preventive & Corrective Maintenance (6 cols) -->
-<article class="xl:col-span-6 bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md min-w-0">
-<header class="flex flex-wrap items-center justify-between gap-gutter-sm">
+<!-- Vigencia Documental & Alertas Críticas -->
+<article class="xl:col-span-6 bg-light-surface-container-lowest border border-light-outline-variant rounded-xl p-gutter-lg flex flex-col gap-gutter-md shadow-xs min-w-0">
+<header class="flex flex-wrap items-center justify-between gap-2">
 <div>
-<h2 class="font-headline text-headline-sm text-light-on-surface" data-design-text-token="headline-sm">Próximos mantenimientos</h2>
-<p class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Preventivos programados y correctivos en curso</p>
-</div>
-<a class="font-label text-label-md text-light-primary hover:underline" href="#mantenimientos">
-<span data-design-text-token="label-md">Ver agenda</span>
-</a>
-</header>
-<div class="w-full overflow-x-auto border border-light-outline-variant rounded min-w-0">
-<div data-component-id="table-standard" data-component-type="table" data-component-variant="standard">
-<table class="w-full text-left border-collapse">
-<thead>
-<tr class="bg-light-surface-container-low border-b border-light-outline-variant">
-<th class="px-gutter-md py-2.5 text-light-on-surface-variant" scope="col">
-<span class="font-label text-label-md whitespace-nowrap" data-design-text-token="label-md">Unidad</span>
-</th>
-<th class="px-gutter-md py-2.5 text-light-on-surface-variant" scope="col">
-<span class="font-label text-label-md whitespace-nowrap" data-design-text-token="label-md">Servicio</span>
-</th>
-<th class="px-gutter-md py-2.5 text-light-on-surface-variant" scope="col">
-<span class="font-label text-label-md whitespace-nowrap" data-design-text-token="label-md">Fecha</span>
-</th>
-<th class="px-gutter-md py-2.5 text-light-on-surface-variant" scope="col">
-<span class="font-label text-label-md whitespace-nowrap" data-design-text-token="label-md">Estado</span>
-</th>
-</tr>
-</thead>
-<tbody class="divide-y divide-light-outline-variant" id="dashboard-maint-table-body">
-<!-- Populated dynamically by JS -->
-</tbody>
-</table>
-</div>
-</div>
-</article>
-<!-- Document Expiration Watchlist (6 cols) -->
-<article class="xl:col-span-6 bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md min-w-0">
-<header class="flex flex-wrap items-center justify-between gap-gutter-sm">
-<div class="min-w-0">
-<h2 class="font-headline text-headline-sm text-light-on-surface truncate" data-design-text-token="headline-sm">Vencimiento documental</h2>
-<p class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Control de SOAT y Tecnomecánica</p>
+<h2 class="font-headline text-headline-sm text-light-on-surface font-bold">Vigencia Documental &amp; Alertas Críticas</h2>
+<p class="font-body text-body-sm text-light-on-surface-variant">Control de SOAT, Tecnomecánica e Impuestos</p>
 </div>
 <div aria-label="Filtrar documentos" class="flex items-center gap-1 bg-light-surface-container-low p-1 rounded border border-light-outline-variant shrink-0" role="tablist">
-<button aria-selected="true" class="doc-tab px-2.5 py-1 rounded font-label text-label-sm bg-light-surface-container-lowest text-light-on-surface" data-doc-filter="all" role="tab" type="button">Todos</button>
+<button aria-selected="true" class="doc-tab px-2.5 py-1 rounded font-label text-label-sm bg-light-surface-container-lowest text-light-on-surface font-bold shadow-xs" data-doc-filter="all" role="tab" type="button">Todos</button>
 <button aria-selected="false" class="doc-tab px-2.5 py-1 rounded font-label text-label-sm text-light-on-surface-variant hover:text-light-on-surface" data-doc-filter="SOAT" role="tab" type="button">SOAT</button>
 <button aria-selected="false" class="doc-tab px-2.5 py-1 rounded font-label text-label-sm text-light-on-surface-variant hover:text-light-on-surface" data-doc-filter="Tecnomecánica" role="tab" type="button">Tecno</button>
 </div>
 </header>
-<div class="w-full overflow-x-auto border border-light-outline-variant rounded min-w-0">
-<div data-component-id="table-standard" data-component-type="table" data-component-variant="standard">
-<table class="w-full text-left border-collapse">
-<thead>
-<tr class="bg-light-surface-container-low border-b border-light-outline-variant">
-<th class="px-gutter-md py-2.5 text-light-on-surface-variant" scope="col">
-<span class="font-label text-label-md whitespace-nowrap" data-design-text-token="label-md">Unidad</span>
-</th>
-<th class="px-gutter-md py-2.5 text-light-on-surface-variant" scope="col">
-<span class="font-label text-label-md whitespace-nowrap" data-design-text-token="label-md">Documento</span>
-</th>
-<th class="px-gutter-md py-2.5 text-light-on-surface-variant" scope="col">
-<span class="font-label text-label-md whitespace-nowrap" data-design-text-token="label-md">Vence</span>
-</th>
-<th class="px-gutter-md py-2.5 text-light-on-surface-variant" scope="col">
-<span class="font-label text-label-md whitespace-nowrap" data-design-text-token="label-md">Estado</span>
-</th>
-</tr>
-</thead>
-<tbody class="divide-y divide-light-outline-variant" id="doc-table-body">
-<!-- Populated dynamically by JS -->
-</tbody>
-</table>
+<div class="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center">
+<div class="sm:col-span-5 flex flex-col items-center justify-center gap-2" id="doc-gauge-container"></div>
+<div class="sm:col-span-7 flex flex-col gap-2" id="doc-watchlist-cards"></div>
 </div>
+</article>
+<!-- Salud de Mantenimientos Preventivos -->
+<article class="xl:col-span-6 bg-light-surface-container-lowest border border-light-outline-variant rounded-xl p-gutter-lg flex flex-col gap-gutter-md shadow-xs min-w-0">
+<header class="flex flex-wrap items-center justify-between gap-2">
+<div>
+<h2 class="font-headline text-headline-sm text-light-on-surface font-bold">Mantenimientos Preventivos</h2>
+<p class="font-body text-body-sm text-light-on-surface-variant">Estado de ciclos y vencimientos próximos por unidad</p>
 </div>
+<a class="font-label text-xs font-bold text-light-primary hover:underline" href="#mantenimientos">Ver agenda</a>
+</header>
+<div class="grid grid-cols-1 sm:grid-cols-12 gap-4 items-center">
+<div class="sm:col-span-5 flex flex-col items-center justify-center gap-2" id="maint-gauge-container"></div>
+<div class="sm:col-span-7 flex flex-col gap-2" id="maint-preventive-cards"></div>
+</div>
+</article>
+</section>
+<!-- Row 5: Repuestos Indispensables con Stock Bajo + Radar de Reportes de Novedades -->
+<section class="grid grid-cols-1 xl:grid-cols-12 gap-gutter-lg items-stretch">
+<!-- Repuestos Indispensables con Stock Bajo -->
+<article class="xl:col-span-6 bg-light-surface-container-lowest border border-light-outline-variant rounded-xl p-gutter-lg flex flex-col gap-gutter-md shadow-xs min-w-0">
+<header class="flex flex-wrap items-center justify-between gap-2">
+<div>
+<h2 class="font-headline text-headline-sm text-light-on-surface font-bold">Repuestos Indispensables (Stock Bajo)</h2>
+<p class="font-body text-body-sm text-light-on-surface-variant">Solo muestra los repuestos clave que elijas monitorear</p>
+</div>
+<button class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-light-outline-variant bg-light-surface-container-low hover:bg-light-secondary-container text-xs font-label font-bold text-light-primary transition cursor-pointer" id="btn-open-essential-parts-modal" type="button">
+<i class="ti ti-star text-[15px]"></i><span>Escoger indispensables</span>
+</button>
+</header>
+<div class="flex flex-col gap-2.5" id="essential-stock-widget"></div>
+</article>
+<!-- Radar de Reportes de Novedades Abiertos -->
+<article class="xl:col-span-6 bg-light-surface-container-lowest border border-light-outline-variant rounded-xl p-gutter-lg flex flex-col gap-gutter-md shadow-xs min-w-0">
+<header class="flex flex-wrap items-center justify-between gap-2">
+<div>
+<h2 class="font-headline text-headline-sm text-light-on-surface font-bold">Radar de Novedades de Equipos</h2>
+<p class="font-body text-body-sm text-light-on-surface-variant">Reportes críticos y pendientes por atender en taller</p>
+</div>
+<a class="font-label text-xs font-bold text-light-primary hover:underline" href="#mantenimientos" id="btn-dash-goto-reports">Ir a reportes</a>
+</header>
+<div class="flex flex-col gap-2.5" id="dashboard-reports-widget"></div>
 </article>
 </section>
 </main>
@@ -3805,6 +3787,25 @@ Volver al Inicio de Sesión
 <button class="px-gutter-md py-2 rounded bg-light-primary text-light-on-primary font-label text-label-md hover:bg-light-primary-container shadow-sm" type="submit">Guardar Reporte</button>
 </div>
 </form>
+</div>
+</div>
+<!-- MODAL: Configurar Repuestos Indispensables para Dashboard -->
+<div aria-modal="true" class="fixed inset-0 z-[60] bg-light-scrim/40 hidden items-center justify-center p-4" id="essential-parts-modal" role="dialog">
+<div class="bg-light-surface-container-lowest border border-light-outline-variant rounded-xl max-w-lg w-full max-h-[85vh] flex flex-col overflow-hidden shadow-xl">
+<header class="flex items-center justify-between px-5 py-3.5 border-b border-light-outline-variant">
+<div>
+<h3 class="font-headline text-headline-sm text-light-on-surface font-bold">Repuestos Indispensables</h3>
+<p class="text-xs text-light-on-surface-variant">Marca los repuestos críticos de rotación frecuente que quieres vigilar en el Dashboard</p>
+</div>
+<button class="w-8 h-8 rounded inline-flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-container-low" id="close-essential-parts-modal" type="button">
+<i class="ti ti-x text-[20px]"></i>
+</button>
+</header>
+<div class="p-4 overflow-y-auto flex flex-col gap-2" id="essential-parts-checklist"></div>
+<footer class="px-5 py-3 border-t border-light-outline-variant flex items-center justify-end gap-2">
+<button class="px-4 py-2 rounded-lg border border-light-outline-variant text-xs font-label font-semibold text-light-on-surface hover:bg-light-surface-container-low" id="cancel-essential-parts-btn" type="button">Cancelar</button>
+<button class="px-4 py-2 rounded-lg bg-light-primary text-light-on-primary text-xs font-label font-bold hover:bg-light-primary-container shadow-xs" id="save-essential-parts-btn" type="button">Guardar selección</button>
+</footer>
 </div>
 </div>
 <!-- LIGHTBOX: Visor de Fotos de Reporte -->

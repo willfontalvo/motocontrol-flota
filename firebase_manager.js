@@ -912,6 +912,7 @@ window.MotoData = {
         unitPrice: unitPrice,
         supplier: partData.supplier || (isInitial ? 'Inventario Inicial' : 'Proveedor local'),
         isInitial: isInitial,
+        essential: partData.essential !== undefined ? Boolean(partData.essential) : true,
         createdBy: actor.name,
         createdAt: this.getNowLocalTimestamp()
       });
@@ -980,6 +981,7 @@ window.MotoData = {
     target.stock = stock;
     target.minStock = minStock;
     target.unitPrice = unitPrice;
+    if (updates.essential !== undefined) target.essential = Boolean(updates.essential);
     target.updatedBy = actor.name;
     target.updatedAt = this.getNowLocalTimestamp();
 
@@ -997,6 +999,21 @@ window.MotoData = {
     this.logAudit('Edición', 'Inventario', `Editó repuesto "${target.name}" (Parte/Código: ${target.code || '-'})`, true);
     this.persist();
     return { success: true, part: target };
+  },
+
+  setEssentialSpareParts(selectedKeys) {
+    const chk = this.canDo('edit');
+    if (!chk.ok) return { success: false, message: chk.message };
+    const data = this.getCleanData();
+    const keySet = new Set((Array.isArray(selectedKeys) ? selectedKeys : []).map(k => String(k || '').toLowerCase().trim()));
+    (data.spareParts || []).forEach(p => {
+      const k1 = String(p.code || '').toLowerCase().trim();
+      const k2 = String(p.name || '').toLowerCase().trim();
+      p.essential = (k1 && keySet.has(k1)) || (k2 && keySet.has(k2));
+    });
+    this.logAudit('Edición', 'Inventario', `Actualizó repuestos indispensables en Dashboard (${keySet.size} seleccionados)`, true);
+    this.persist();
+    return { success: true };
   },
 
   deleteSparePart(codeOrName) {

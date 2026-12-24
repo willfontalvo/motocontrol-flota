@@ -2391,153 +2391,349 @@
       filterDriver.value = exists ? cur : 'all';
     }
 
-    function renderDashboardAccounts() {
-      if (!accountsContainer) return;
-      const accountsList = MotoData.getAccounts ? MotoData.getAccounts() : [];
-      accountsContainer.innerHTML = '';
-      if (accountsCountEl) accountsCountEl.textContent = `${accountsList.length} cuenta${accountsList.length === 1 ? '' : 's'} activa${accountsList.length === 1 ? '' : 's'}`;
+    function formatShortCOP(val) {
+      const n = Number(val || 0);
+      const abs = Math.abs(n);
+      const sign = n < 0 ? '-' : '';
+      if (abs >= 1000000) return `${sign}$${(abs / 1000000).toFixed(1).replace(/\.0$/, '')}M`;
+      if (abs >= 1000) return `${sign}$${Math.round(abs / 1000)}k`;
+      return `${sign}$${abs.toLocaleString('es-CO')}`;
+    }
 
+    function renderSparklineSvg(containerId, values, strokeColor, gradId) {
+      const el = document.getElementById(containerId);
+      if (!el) return;
+      const pts = (Array.isArray(values) && values.length >= 2) ? values : [0, 0, 0, 0];
+      const maxV = Math.max(1, ...pts);
+      const w = 180;
+      const h = 44;
+      const padX = 4;
+      const padY = 6;
+      const stepX = (w - padX * 2) / Math.max(1, pts.length - 1);
+      const coords = pts.map((v, i) => [
+        padX + i * stepX,
+        h - padY - ((v / maxV) * (h - padY * 2))
+      ]);
+      const linePath = coords.map((c, i) => {
+        if (i === 0) return `M ${c[0].toFixed(1)} ${c[1].toFixed(1)}`;
+        const prev = coords[i - 1];
+        const cx = ((prev[0] + c[0]) / 2).toFixed(1);
+        return `C ${cx} ${prev[1].toFixed(1)}, ${cx} ${c[1].toFixed(1)}, ${c[0].toFixed(1)} ${c[1].toFixed(1)}`;
+      }).join(' ');
+      const last = coords[coords.length - 1];
+      const first = coords[0];
+      const areaPath = `${linePath} L ${last[0].toFixed(1)} ${h} L ${first[0].toFixed(1)} ${h} Z`;
+      el.innerHTML = `
+        <svg viewBox="0 0 ${w} ${h}" class="w-full h-full overflow-visible" preserveAspectRatio="none">
+          <defs>
+            <linearGradient id="${gradId}" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="${strokeColor}" stop-opacity="0.26"/>
+              <stop offset="100%" stop-color="${strokeColor}" stop-opacity="0.01"/>
+            </linearGradient>
+          </defs>
+          <path d="${areaPath}" fill="url(#${gradId})"/>
+          <path d="${linePath}" fill="none" stroke="${strokeColor}" stroke-width="2.2" stroke-linecap="round"/>
+          <circle cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="3.2" fill="${strokeColor}"/>
+        </svg>
+      `;
+    }
+
+    function renderSemiGaugeSvg(pct, subText, accentColor) {
+      const safePct = Math.max(0, Math.min(100, Math.round(pct)));
+      const r = 52;
+      const cx = 66;
+      const cy = 64;
+      const circ = Math.PI * r;
+      const dash = (safePct / 100) * circ;
+      return `
+        <svg viewBox="0 0 132 76" class="w-36 h-24">
+          <path d="M ${cx - r} ${cy} A ${r} ${r} 0 0 1 ${cx + r} ${cy}" fill="none" stroke="#E4ECE9" stroke-width="11" stroke-linecap="round"/>
+          <path d="M ${cx - r} ${cy} A ${r} ${r} 0 0 1 ${cx + r} ${cy}" fill="none" stroke="${accentColor}" stroke-width="11" stroke-linecap="round" stroke-dasharray="${dash.toFixed(1)} ${circ.toFixed(1)}"/>
+          <text x="${cx}" y="${cy - 14}" text-anchor="middle" fill="#0F2922" font-size="22" font-weight="800" font-family="Plus Jakarta Sans, sans-serif">${safePct}%</text>
+          <text x="${cx}" y="${cy + 2}" text-anchor="middle" fill="#64748B" font-size="11" font-weight="600" font-family="Inter, sans-serif">${escapeHtml(subText)}</text>
+        </svg>
+      `;
+    }
+
+    function renderDashboardAccounts() {
+      const accountsList = MotoData.getAccounts ? MotoData.getAccounts() : [];
+      const totalBal = accountsList.reduce((s, a) => s + Number(a.balance || 0), 0);
+      const totalEl = document.getElementById('kpi-accounts-total');
+      if (totalEl) totalEl.textContent = '$ ' + totalBal.toLocaleString('es-CO');
+      if (accountsCountEl) accountsCountEl.textContent = `${accountsList.length} cuenta${accountsList.length === 1 ? '' : 's'} activa${accountsList.length === 1 ? '' : 's'}`;
+      if (!accountsContainer) return;
+
+      accountsContainer.innerHTML = '';
       if (accountsList.length === 0) {
-        accountsContainer.innerHTML = `
-          <div class="p-gutter-sm rounded bg-light-surface-container-low border border-dashed border-light-outline-variant text-center py-6">
-            <p class="font-body text-body-sm text-light-on-surface-variant">No hay cuentas bancarias registradas</p>
-            <a href="#gastos" class="inline-flex items-center gap-1 text-xs text-light-primary font-bold hover:underline mt-1">
-              <i class="ti ti-circle-plus text-[14px]"></i>
-              <span>Crear cuenta</span>
-            </a>
+        accountsContainer.innerHTML = `<a href="#gastos" class="text-xs text-light-primary font-semibold hover:underline">+ Crear primera cuenta</a>`;
+        return;
+      }
+
+      accountsList.slice(0, 4).forEach(acc => {
+        const span = document.createElement('div');
+        span.className = 'flex items-center gap-1 min-w-0';
+        const shortName = String(acc.name || '').length > 13 ? String(acc.name).slice(0, 12) + '…' : acc.name;
+        span.innerHTML = `
+          <span class="text-light-on-surface-variant truncate" title="${escapeHtml(acc.name)}">${escapeHtml(shortName)}:</span>
+          <span class="font-mono font-bold text-light-on-surface tabular-nums">${formatShortCOP(acc.balance || 0)}</span>
+        `;
+        accountsContainer.appendChild(span);
+      });
+    }
+
+    function renderEssentialStockWidget() {
+      const widget = document.getElementById('essential-stock-widget');
+      if (!widget) return;
+      const parts = MotoData.getSpareParts ? MotoData.getSpareParts() : [];
+      const essentials = parts.filter(p => p.essential !== false);
+      const lowEssentials = essentials.filter(p => Number(p.stock ?? p.qty ?? 0) <= Number(p.minStock ?? p.min ?? 2));
+
+      if (parts.length === 0) {
+        widget.innerHTML = `<p class="text-xs text-light-outline py-4 text-center">No hay repuestos registrados en bodega.</p>`;
+        return;
+      }
+      if (essentials.length === 0) {
+        widget.innerHTML = `<p class="text-xs text-light-on-surface-variant py-4 text-center">No has marcado repuestos como indispensables. Pulsa <strong>"Escoger indispensables"</strong> arriba para elegir cuáles vigilar.</p>`;
+        return;
+      }
+      if (lowEssentials.length === 0) {
+        widget.innerHTML = `
+          <div class="p-4 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center gap-3">
+            <i class="ti ti-circle-check text-[26px] text-emerald-600 shrink-0"></i>
+            <div>
+              <p class="text-sm font-bold text-emerald-900">Stock indispensable saludable</p>
+              <p class="text-xs text-emerald-700">Tus ${essentials.length} repuesto(s) indispensable(s) están por encima del mínimo.</p>
+            </div>
           </div>
         `;
         return;
       }
 
-      accountsList.forEach(acc => {
-        const div = document.createElement('div');
-        div.className = 'p-gutter-sm rounded bg-light-surface-container-low border border-light-outline-variant flex items-center justify-between gap-gutter-sm';
-        div.innerHTML = `
-          <div class="min-w-0">
-            <p class="font-label text-label-lg text-light-on-surface truncate">${acc.name}</p>
-            <p class="font-body text-body-sm text-light-on-surface-variant truncate">${acc.description || `${acc.type || 'Cuenta'} · ${acc.number || ''}`}</p>
+      widget.innerHTML = lowEssentials.slice(0, 5).map(p => {
+        const qty = Number(p.stock ?? p.qty ?? 0);
+        const min = Math.max(1, Number(p.minStock ?? p.min ?? 2));
+        const pct = Math.min(100, Math.round((qty / min) * 100));
+        const isZero = qty <= 0;
+        const barColor = isZero ? 'bg-rose-600' : 'bg-amber-500';
+        const pillCls = isZero ? 'bg-rose-100 text-rose-800' : 'bg-amber-100 text-amber-800';
+        return `
+          <div class="p-2.5 rounded-lg border ${isZero ? 'bg-rose-50/70 border-rose-200' : 'bg-amber-50/60 border-amber-200'} flex flex-col gap-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <div class="min-w-0">
+                <p class="text-xs font-bold text-light-on-surface truncate">${escapeHtml(p.name)}</p>
+                <p class="text-[11px] text-light-outline truncate">${escapeHtml(p.category || 'General')}${p.subcategory ? ' · ' + escapeHtml(p.subcategory) : ''}</p>
+              </div>
+              <span class="px-2 py-0.5 rounded-full text-[11px] font-mono font-bold shrink-0 ${pillCls}">${qty} / ${min} und.</span>
+            </div>
+            <div class="w-full h-1.5 rounded-full bg-white/80 overflow-hidden">
+              <div class="h-full rounded-full ${barColor}" style="width: ${Math.max(4, pct)}%"></div>
+            </div>
           </div>
-          <p class="font-mono text-mono-md text-light-on-surface tabular-nums shrink-0 font-bold">$ ${(acc.balance || 0).toLocaleString('es-CO')}</p>
         `;
-        accountsContainer.appendChild(div);
-      });
+      }).join('');
     }
 
+    function renderDashboardReportsWidget() {
+      const widget = document.getElementById('dashboard-reports-widget');
+      if (!widget) return;
+      const reports = MotoData.getEquipmentReports ? MotoData.getEquipmentReports() : [];
+      const openReports = reports.filter(r => r.status !== 'closed');
+      if (openReports.length === 0) {
+        widget.innerHTML = `
+          <div class="p-4 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center gap-3">
+            <i class="ti ti-clipboard-check text-[26px] text-emerald-600 shrink-0"></i>
+            <div>
+              <p class="text-sm font-bold text-emerald-900">Sin novedades pendientes</p>
+              <p class="text-xs text-emerald-700">Todos los reportes de equipos están solucionados y cerrados.</p>
+            </div>
+          </div>
+        `;
+        return;
+      }
+      const sorted = [...openReports].sort((a, b) => {
+        const aCrit = (a.items || []).filter(i => !i.solved && i.severity === 'critical').length;
+        const bCrit = (b.items || []).filter(i => !i.solved && i.severity === 'critical').length;
+        return bCrit - aCrit;
+      });
+      widget.innerHTML = sorted.slice(0, 4).map(r => {
+        const pend = (r.items || []).filter(i => !i.solved);
+        const critCnt = pend.filter(i => i.severity === 'critical').length;
+        const waitCnt = pend.length - critCnt;
+        const firstText = pend[0] ? pend[0].text : 'Pendiente de cierre';
+        const cardCls = critCnt > 0 ? 'bg-rose-50/70 border-rose-200' : 'bg-amber-50/60 border-amber-200';
+        return `
+          <div class="p-2.5 rounded-lg border ${cardCls} flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5">
+                <span class="font-mono text-[11px] font-bold px-1.5 py-0.5 rounded bg-light-primary text-light-on-primary">${escapeHtml(r.code)}</span>
+                <span class="font-mono text-xs font-bold text-light-on-surface">${escapeHtml(r.plate)}</span>
+              </div>
+              <p class="text-xs text-light-on-surface-variant truncate mt-1" title="${escapeHtml(firstText)}">${escapeHtml(firstText)}</p>
+            </div>
+            <div class="flex flex-col items-end gap-1 shrink-0">
+              ${critCnt > 0 ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800">🔴 ${critCnt} crítica${critCnt === 1 ? '' : 's'}</span>` : ''}
+              ${waitCnt > 0 ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">🟡 ${waitCnt} espera</span>` : ''}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // Modal selector de repuestos indispensables
+    const essentialModal = document.getElementById('essential-parts-modal');
+    const essentialListBox = document.getElementById('essential-parts-checklist');
+    function toggleEssentialModal(show) {
+      if (!essentialModal) return;
+      essentialModal.classList.toggle('hidden', !show);
+      essentialModal.classList.toggle('flex', show);
+      if (show && essentialListBox) {
+        const parts = MotoData.getSpareParts ? MotoData.getSpareParts() : [];
+        if (parts.length === 0) {
+          essentialListBox.innerHTML = '<p class="text-xs text-light-outline py-4 text-center">Primero ingresa repuestos en Mantenimientos → Repuestos en Stock.</p>';
+          return;
+        }
+        essentialListBox.innerHTML = parts.map(p => {
+          const isEss = p.essential !== false;
+          const key = p.code || p.name;
+          return `
+            <label class="flex items-center justify-between gap-2 px-3 py-2 rounded-lg border border-light-outline-variant hover:bg-light-surface-container-low cursor-pointer">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <input type="checkbox" class="essential-part-cb rounded text-light-primary focus:ring-light-primary" value="${escapeHtml(key)}" ${isEss ? 'checked' : ''}/>
+                <div class="min-w-0">
+                  <p class="text-xs font-bold text-light-on-surface truncate">${escapeHtml(p.name)}</p>
+                  <p class="text-[11px] text-light-outline truncate">${escapeHtml(p.code || '-')} · ${escapeHtml(p.category || 'General')}${p.subcategory ? ' / ' + escapeHtml(p.subcategory) : ''}</p>
+                </div>
+              </div>
+              <span class="font-mono text-xs text-light-on-surface-variant shrink-0">${p.stock ?? 0} und.</span>
+            </label>
+          `;
+        }).join('');
+      }
+    }
+    document.getElementById('btn-open-essential-parts-modal')?.addEventListener('click', () => toggleEssentialModal(true));
+    document.getElementById('close-essential-parts-modal')?.addEventListener('click', () => toggleEssentialModal(false));
+    document.getElementById('cancel-essential-parts-btn')?.addEventListener('click', () => toggleEssentialModal(false));
+    document.getElementById('save-essential-parts-btn')?.addEventListener('click', () => {
+      const checked = Array.from(document.querySelectorAll('.essential-part-cb:checked')).map(cb => cb.value);
+      const res = MotoData.setEssentialSpareParts ? MotoData.setEssentialSpareParts(checked) : { success: true };
+      if (!res || !res.success) {
+        alert('⚠️ ' + (res?.message || 'No se pudo guardar la selección.'));
+        return;
+      }
+      toggleEssentialModal(false);
+      renderEssentialStockWidget();
+    });
+
     function renderDashboardMaintAndDocs() {
-      // 1. Dashboard Mantenimientos
-      if (maintTableBody) {
-        maintTableBody.innerHTML = '';
-        const orders = MotoData.getMaintenanceOrders ? MotoData.getMaintenanceOrders() : [];
-        if (orders.length === 0) {
-          maintTableBody.innerHTML = `
-            <tr>
-              <td colspan="4" class="px-gutter-md py-6 text-center text-light-on-surface-variant font-body">
-                <div class="flex flex-col items-center justify-center gap-1">
-                  <i class="ti ti-tool text-[28px] text-light-outline"></i>
-                  <p class="text-sm font-semibold text-light-on-surface">Sin mantenimientos pendientes</p>
-                  <p class="text-xs text-light-on-surface-variant">La flota está al día.</p>
-                </div>
-              </td>
-            </tr>
-          `;
-        } else {
-          orders.slice(0, 5).forEach(o => {
-            const tr = document.createElement('tr');
-            const mState = computeMaintenanceStatus(o);
-            tr.className = 'hover:bg-light-surface-container-low transition-colors duration-state-change';
-            tr.innerHTML = `
-              <td class="px-gutter-md py-3">
-                <p class="font-mono text-mono-md text-light-on-surface whitespace-nowrap font-bold">${o.plate}</p>
-                <p class="font-body text-body-sm text-light-on-surface-variant whitespace-nowrap">${o.driver || '-'}</p>
-              </td>
-              <td class="px-gutter-md py-3">
-                <p class="font-body text-body-md text-light-on-surface whitespace-nowrap">${escapeHtml(o.type || 'Preventivo')}</p>
-                <p class="mc-cell-scroll font-body text-body-sm text-light-outline" title="${escapeHtml(o.desc || '-')}">${escapeHtml(o.desc || '-')}</p>
-              </td>
-              <td class="px-gutter-md py-3">
-                <span class="font-body text-body-md text-light-on-surface tabular-nums whitespace-nowrap">${o.nextDate || o.date || '-'}</span>
-              </td>
-              <td class="px-gutter-md py-3">
-                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold ${mState.badgeClass}">
-                  ${mState.label}
-                </span>
-              </td>
-            `;
-            maintTableBody.appendChild(tr);
-          });
-        }
-      }
-
-      // 2. Dashboard Documentos
-      if (docTableBody) {
-        docTableBody.innerHTML = '';
-        const docs = MotoData.getDocuments ? MotoData.getDocuments() : [];
-        if (docs.length === 0) {
-          docTableBody.innerHTML = `
-            <tr>
-              <td colspan="4" class="px-gutter-md py-6 text-center text-light-on-surface-variant font-body">
-                <div class="flex flex-col items-center justify-center gap-1">
-                  <i class="ti ti-shield-check text-[28px] text-light-outline"></i>
-                  <p class="text-sm font-semibold text-light-on-surface">Sin documentos registrados</p>
-                  <p class="text-xs text-light-on-surface-variant">Registra el SOAT o Tecnomecánica de tus motocarros.</p>
-                </div>
-              </td>
-            </tr>
-          `;
-        } else {
-          const activeDocTab = document.querySelector('#view-dashboard .doc-tab[aria-selected="true"]');
-          const activeDocFilter = activeDocTab ? (activeDocTab.dataset.docFilter || 'all') : 'all';
-          const filteredDocs = activeDocFilter === 'all'
-            ? docs
-            : docs.filter(d => String(d.type || '').toLowerCase().includes(activeDocFilter.toLowerCase()));
-          if (filteredDocs.length === 0) {
-            docTableBody.innerHTML = `
-              <tr>
-                <td colspan="4" class="px-gutter-md py-6 text-center text-light-on-surface-variant font-body text-xs">
-                  No hay documentos registrados en esta categoría.
-                </td>
-              </tr>
-            `;
-          }
-          filteredDocs.slice(0, 5).forEach(d => {
-            const tr = document.createElement('tr');
-            tr.className = 'hover:bg-light-surface-container-low transition-colors duration-state-change';
-            tr.dataset.docType = d.type;
-            const computed = MotoData.computeDocumentStatus ? MotoData.computeDocumentStatus(d.expiry, d.reminderDays) : { status: d.status || 'valid', statusText: d.statusText || 'Vigente' };
-            const isExp = computed.status === 'expired';
-            const isSoon = computed.status === 'expiring';
-            const badgeClass = isExp
-              ? 'bg-light-error-container text-light-on-error-container'
-              : (isSoon ? 'bg-warning-container text-on-warning-container' : 'bg-success-container text-on-success-container');
-
-            tr.innerHTML = `
-              <td class="px-gutter-md py-3">
-                <p class="font-mono text-mono-md text-light-on-surface whitespace-nowrap font-bold">${escapeHtml(d.plate)}</p>
-                <p class="font-body text-body-sm text-light-on-surface-variant whitespace-nowrap">${escapeHtml(d.driver || '-')}</p>
-              </td>
-              <td class="px-gutter-md py-3">
-                <p class="font-body text-body-md text-light-on-surface whitespace-nowrap">${escapeHtml(d.type)}</p>
-                <p class="font-body text-body-sm text-light-outline whitespace-nowrap">${escapeHtml(d.entity || '-')}</p>
-              </td>
-              <td class="px-gutter-md py-3">
-                <span class="font-body text-body-md text-light-on-surface tabular-nums whitespace-nowrap">${escapeHtml(d.expiry || '-')}</span>
-              </td>
-              <td class="px-gutter-md py-3">
-                <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold ${badgeClass}">
-                  ${escapeHtml(computed.statusText)}
-                </span>
-              </td>
-            `;
-            docTableBody.appendChild(tr);
-          });
-        }
-      }
-
-      // 3. Alertas de Documentos y Mantenimientos en Banner y Sidebar Badges
       const docs = MotoData.getDocuments ? MotoData.getDocuments() : [];
       const orders = MotoData.getMaintenanceOrders ? MotoData.getMaintenanceOrders() : [];
 
+      // 1. Vigencia Documental (Semicírculo + Tarjetas Priorizadas)
+      const docGaugeEl = document.getElementById('doc-gauge-container');
+      const docCardsEl = document.getElementById('doc-watchlist-cards');
+      const activeDocTab = document.querySelector('#view-dashboard .doc-tab[aria-selected="true"]');
+      const activeDocFilter = activeDocTab ? (activeDocTab.dataset.docFilter || 'all') : 'all';
+      const filteredDocs = activeDocFilter === 'all'
+        ? docs
+        : docs.filter(d => String(d.type || '').toLowerCase().includes(activeDocFilter.toLowerCase()));
+
+      const docsEval = filteredDocs.map(d => {
+        const computed = MotoData.computeDocumentStatus ? MotoData.computeDocumentStatus(d.expiry, d.reminderDays) : { status: d.status || 'valid', statusText: d.statusText || 'Vigente' };
+        const rank = computed.status === 'expired' ? 0 : (computed.status === 'expiring' ? 1 : 2);
+        return { ...d, computed, rank };
+      }).sort((a, b) => a.rank - b.rank || String(a.expiry || '').localeCompare(String(b.expiry || '')));
+
+      const validDocCnt = docsEval.filter(d => d.computed.status !== 'expired').length;
+      const docPct = docsEval.length > 0 ? Math.round((validDocCnt / docsEval.length) * 100) : 100;
+      const docGaugeColor = docPct >= 80 ? '#0E9469' : (docPct >= 50 ? '#F59E0B' : '#E11D48');
+      const lowEssCount = (MotoData.getSpareParts ? MotoData.getSpareParts() : [])
+        .filter(p => p.essential !== false && Number(p.stock ?? p.qty ?? 0) <= Number(p.minStock ?? p.min ?? 2)).length;
+
+      if (docGaugeEl) {
+        docGaugeEl.innerHTML = `
+          ${renderSemiGaugeSvg(docPct, `${validDocCnt}/${docsEval.length} vigentes`, docGaugeColor)}
+          ${lowEssCount > 0 ? `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[11px] font-label font-semibold">⚠️ ${lowEssCount} repuesto${lowEssCount === 1 ? '' : 's'} bajo stock</span>` : `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-label font-semibold">✅ Documentación monitoreada</span>`}
+        `;
+      }
+      if (docCardsEl) {
+        if (docsEval.length === 0) {
+          docCardsEl.innerHTML = `<p class="text-xs text-light-outline py-6 text-center">Sin documentos registrados en esta categoría.</p>`;
+        } else {
+          docCardsEl.innerHTML = docsEval.slice(0, 4).map(d => {
+            const isExp = d.computed.status === 'expired';
+            const isSoon = d.computed.status === 'expiring';
+            const rowCls = isExp ? 'bg-rose-50 border-rose-200' : (isSoon ? 'bg-amber-50 border-amber-200' : 'bg-light-surface-container-low border-light-outline-variant');
+            const pillCls = isExp ? 'bg-rose-100 text-rose-800' : (isSoon ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800');
+            return `
+              <div class="px-3 py-2 rounded-lg border ${rowCls} flex items-center justify-between gap-2">
+                <div class="min-w-0">
+                  <p class="font-mono text-xs font-bold text-light-on-surface">${escapeHtml(d.plate)}</p>
+                  <p class="text-[11px] text-light-on-surface-variant truncate">${escapeHtml(d.type)} · ${escapeHtml(d.expiry || '-')}</p>
+                </div>
+                <span class="px-2 py-0.5 rounded-full text-[11px] font-bold shrink-0 ${pillCls}">${escapeHtml(d.computed.statusText)}</span>
+              </div>
+            `;
+          }).join('');
+        }
+      }
+
+      // 2. Salud de Mantenimientos Preventivos (Semicírculo + Barras de Vida Útil)
+      const maintGaugeEl = document.getElementById('maint-gauge-container');
+      const maintCardsEl = document.getElementById('maint-preventive-cards');
+      const prevOrders = orders.filter(o => !String(o.type || '').toLowerCase().includes('correctivo'));
+      const prevEval = prevOrders.map(o => {
+        const st = computeMaintenanceStatus(o);
+        const rank = st.code === 'overdue' ? 0 : (st.code === 'soon' ? 1 : 2);
+        return { ...o, st, rank };
+      }).sort((a, b) => a.rank - b.rank || String(a.nextDate || '').localeCompare(String(b.nextDate || '')));
+
+      const okPrevCnt = prevEval.filter(o => o.st.code !== 'overdue').length;
+      const prevPct = prevEval.length > 0 ? Math.round((okPrevCnt / prevEval.length) * 100) : 100;
+      const prevGaugeColor = prevPct >= 80 ? '#0E9469' : (prevPct >= 50 ? '#F59E0B' : '#E11D48');
+
+      if (maintGaugeEl) {
+        const overdueCnt = prevEval.filter(o => o.st.code === 'overdue').length;
+        const soonCnt = prevEval.filter(o => o.st.code === 'soon').length;
+        maintGaugeEl.innerHTML = `
+          ${renderSemiGaugeSvg(prevPct, `${okPrevCnt}/${prevEval.length} al día`, prevGaugeColor)}
+          <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-label font-semibold ${overdueCnt > 0 ? 'bg-rose-50 text-rose-800 border border-rose-200' : (soonCnt > 0 ? 'bg-amber-50 text-amber-800 border border-amber-200' : 'bg-emerald-50 text-emerald-800 border border-emerald-200')}">
+            ${overdueCnt > 0 ? `🔴 ${overdueCnt} vencido${overdueCnt === 1 ? '' : 's'}` : (soonCnt > 0 ? `🟡 ${soonCnt} próximo${soonCnt === 1 ? '' : 's'}` : '✅ Todos los ciclos al día')}
+          </span>
+        `;
+      }
+      if (maintCardsEl) {
+        if (prevEval.length === 0) {
+          maintCardsEl.innerHTML = `<p class="text-xs text-light-outline py-6 text-center">No hay mantenimientos preventivos programados.</p>`;
+        } else {
+          maintCardsEl.innerHTML = prevEval.slice(0, 4).map(o => {
+            const isOver = o.st.code === 'overdue';
+            const isSoon = o.st.code === 'soon';
+            const barCls = isOver ? 'bg-rose-600' : (isSoon ? 'bg-amber-500' : 'bg-emerald-600');
+            const barW = isOver ? 100 : (isSoon ? 72 : 35);
+            const rowCls = isOver ? 'bg-rose-50/70 border-rose-200' : (isSoon ? 'bg-amber-50/60 border-amber-200' : 'bg-light-surface-container-low border-light-outline-variant');
+            return `
+              <div class="px-3 py-2 rounded-lg border ${rowCls} flex flex-col gap-1">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="min-w-0">
+                    <span class="font-mono text-xs font-bold text-light-on-surface">${escapeHtml(o.plate)}</span>
+                    <span class="text-xs text-light-on-surface-variant ml-1 truncate">· ${escapeHtml(o.serviceName || o.desc || 'Preventivo')}</span>
+                  </div>
+                  <span class="px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${o.st.badgeClass}">${escapeHtml(o.st.label)}</span>
+                </div>
+                <div class="w-full h-1.5 rounded-full bg-white/80 overflow-hidden">
+                  <div class="h-full rounded-full ${barCls}" style="width: ${barW}%"></div>
+                </div>
+              </div>
+            `;
+          }).join('');
+        }
+      }
+
+      // 3. Repuestos Indispensables + Radar de Reportes
+      renderEssentialStockWidget();
+      renderDashboardReportsWidget();
+
+      // 4. Alertas de Documentos y Mantenimientos en Banner y Sidebar Badges
       const docsWithStatus = docs.map(d => ({
         ...d,
         computed: MotoData.computeDocumentStatus ? MotoData.computeDocumentStatus(d.expiry, d.reminderDays) : { status: d.status || 'valid', statusText: d.statusText || 'Vigente' }
@@ -2701,96 +2897,225 @@
           { label: 'Sem 4+', inc: 0, exp: 0 }
         ];
         matchedTxs.forEach(t => {
-          if (t.category === 'Apertura de cuenta' || t.category === 'Transferencia') return;
+          const isTransf = MotoData.isTransferTx ? MotoData.isTransferTx(t) : (t.type === 'transfer' || t.category === 'Transferencia');
+          if (isTransf || t.category === 'Apertura de cuenta') return;
           const day = t.date ? Number((t.date.split('-')[2] || '1')) : 1;
           const idx = day <= 7 ? 0 : (day <= 14 ? 1 : (day <= 21 ? 2 : 3));
           const amt = Number(t.amount || 0);
           if (t.type === 'income') buckets[idx].inc += amt;
           else if (t.type === 'expense') buckets[idx].exp += amt;
         });
-        const maxVal = Math.max(1, ...buckets.flatMap(b => [b.inc, b.exp]));
 
-        cashflowEl.innerHTML = buckets.map(b => {
-          const incPct = Math.round((b.inc / maxVal) * 100);
-          const expPct = Math.round((b.exp / maxVal) * 100);
-          return `
-            <div class="flex flex-col items-center gap-2 h-full justify-end">
-              <div class="w-full flex items-end justify-center gap-1.5 h-[150px]">
-                <div class="w-5 sm:w-7 rounded-t bg-light-primary transition-all duration-300" style="height: ${b.inc > 0 ? Math.max(8, incPct) : 3}%" title="Ingresos ${b.label}: $${b.inc.toLocaleString('es-CO')}"></div>
-                <div class="w-5 sm:w-7 rounded-t bg-light-tertiary-container transition-all duration-300" style="height: ${b.exp > 0 ? Math.max(8, expPct) : 3}%" title="Gastos ${b.label}: $${b.exp.toLocaleString('es-CO')}"></div>
-              </div>
-              <div class="text-center">
-                <span class="font-label text-label-sm text-light-on-surface-variant block">${b.label}</span>
-                <span class="font-mono text-body-xs text-light-outline tabular-nums">$${Math.round((b.inc - b.exp) / 1000)}k</span>
-              </div>
-            </div>
-          `;
-        }).join('');
+        // Sparklines de tarjetas KPI 1 y 2
+        renderSparklineSvg('spark-income-svg', buckets.map(b => b.inc), '#0E9469', 'gradIncSpark');
+        renderSparklineSvg('spark-expense-svg', buckets.map(b => b.exp), '#E11D48', 'gradExpSpark');
+
+        // Gráfico SVG de Área Suave (Ingresos vs Gastos)
+        const maxVal = Math.max(1, ...buckets.flatMap(b => [b.inc, b.exp]));
+        const svgW = 640;
+        const svgH = 195;
+        const padL = 42;
+        const padR = 24;
+        const padT = 18;
+        const padB = 30;
+        const plotW = svgW - padL - padR;
+        const plotH = svgH - padT - padB;
+        const step = plotW / (buckets.length - 1);
+        const buildSmooth = (vals) => {
+          const pts = vals.map((v, i) => [padL + i * step, padT + plotH - (v / maxVal) * plotH]);
+          const line = pts.map((p, i) => {
+            if (i === 0) return `M ${p[0].toFixed(1)} ${p[1].toFixed(1)}`;
+            const prev = pts[i - 1];
+            const cx = ((prev[0] + p[0]) / 2).toFixed(1);
+            return `C ${cx} ${prev[1].toFixed(1)}, ${cx} ${p[1].toFixed(1)}, ${p[0].toFixed(1)} ${p[1].toFixed(1)}`;
+          }).join(' ');
+          const base = padT + plotH;
+          const area = `${line} L ${pts[pts.length - 1][0].toFixed(1)} ${base} L ${pts[0][0].toFixed(1)} ${base} Z`;
+          return { pts, line, area };
+        };
+        const incS = buildSmooth(buckets.map(b => b.inc));
+        const expS = buildSmooth(buckets.map(b => b.exp));
+
+        cashflowEl.innerHTML = `
+          <svg viewBox="0 0 ${svgW} ${svgH}" class="w-full h-[200px] overflow-visible">
+            <defs>
+              <linearGradient id="areaIncGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#0E9469" stop-opacity="0.22"/>
+                <stop offset="100%" stop-color="#0E9469" stop-opacity="0.01"/>
+              </linearGradient>
+              <linearGradient id="areaExpGrad" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="#E11D48" stop-opacity="0.18"/>
+                <stop offset="100%" stop-color="#E11D48" stop-opacity="0.01"/>
+              </linearGradient>
+            </defs>
+            ${[0, 0.5, 1].map(f => {
+              const y = padT + plotH * (1 - f);
+              return `<line x1="${padL}" y1="${y}" x2="${svgW - padR}" y2="${y}" stroke="#E4ECE9" stroke-dasharray="4 4"/>
+                      <text x="${padL - 8}" y="${y + 4}" text-anchor="end" fill="#64748B" font-size="10" font-family="JetBrains Mono, monospace">${formatShortCOP(maxVal * f)}</text>`;
+            }).join('')}
+            <path d="${incS.area}" fill="url(#areaIncGrad)"/>
+            <path d="${expS.area}" fill="url(#areaExpGrad)"/>
+            <path d="${incS.line}" fill="none" stroke="#0E9469" stroke-width="2.6" stroke-linecap="round"/>
+            <path d="${expS.line}" fill="none" stroke="#E11D48" stroke-width="2.4" stroke-linecap="round"/>
+            ${buckets.map((b, i) => {
+              const ip = incS.pts[i];
+              const ep = expS.pts[i];
+              return `
+                <circle cx="${ip[0]}" cy="${ip[1]}" r="4" fill="#0E9469" stroke="#fff" stroke-width="1.5"><title>Ingresos ${b.label}: $${b.inc.toLocaleString('es-CO')}</title></circle>
+                <circle cx="${ep[0]}" cy="${ep[1]}" r="3.5" fill="#E11D48" stroke="#fff" stroke-width="1.5"><title>Gastos ${b.label}: $${b.exp.toLocaleString('es-CO')}</title></circle>
+                <text x="${ip[0]}" y="${svgH - 8}" text-anchor="middle" fill="#475569" font-size="11" font-weight="600" font-family="Inter, sans-serif">${b.label}</text>
+              `;
+            }).join('')}
+          </svg>
+        `;
       }
 
-      // 2. Ingresos y gastos por motocarro (Top 6)
-      const vehMap = {};
-      (vehicles || []).forEach(v => { vehMap[v.plate] = v; });
+      // 2. Aro de Distribución de Gastos del Período (Donut SVG)
+      const donutEl = document.getElementById('expense-donut-chart');
+      const legendEl = document.getElementById('expense-donut-legend');
+      const donutBadge = document.getElementById('expense-donut-badge');
+      if (donutEl && legendEl) {
+        const catTotals = {};
+        let totalExpDonut = 0;
+        matchedTxs.forEach(t => {
+          const isTransf = MotoData.isTransferTx ? MotoData.isTransferTx(t) : (t.type === 'transfer' || t.category === 'Transferencia');
+          if (isTransf || t.category === 'Apertura de cuenta' || t.type !== 'expense') return;
+          const rawCat = String(t.category || 'Otros / Operativo').trim();
+          const low = rawCat.toLowerCase();
+          let bucket = 'Otros / Operativo';
+          if (low.includes('manten') || low.includes('taller') || low.includes('repuesto')) bucket = 'Taller & Repuestos';
+          else if (low.includes('soat') || low.includes('tecno') || low.includes('seguro') || low.includes('impuesto')) bucket = 'SOAT & Pólizas';
+          else if (low.includes('admin') || low.includes('aguinaldo') || low.includes('nómina') || low.includes('nomina')) bucket = 'Gastos Administrativos';
+          else if (rawCat && rawCat !== 'Operativo') bucket = rawCat;
+          const amt = Number(t.amount || 0);
+          catTotals[bucket] = (catTotals[bucket] || 0) + amt;
+          totalExpDonut += amt;
+        });
+        const palette = ['#0E9469', '#F59E0B', '#EF4444', '#64748B', '#0284C7', '#8B5CF6'];
+        const entries = Object.entries(catTotals).sort((a, b) => b[1] - a[1]);
+        if (donutBadge) donutBadge.textContent = `${entries.length} categoría${entries.length === 1 ? '' : 's'}`;
 
-      const renderUnitBars = (containerId, txType, barClass) => {
-        const el = document.getElementById(containerId);
-        if (!el) return;
-        const totals = {};
+        if (entries.length === 0 || totalExpDonut <= 0) {
+          donutEl.innerHTML = `<div class="w-40 h-40 rounded-full border-[14px] border-light-surface-container flex flex-col items-center justify-center"><span class="font-headline text-base font-bold text-light-on-surface">$ 0</span><span class="text-[11px] text-light-outline">Sin egresos</span></div>`;
+          legendEl.innerHTML = `<p class="text-xs text-light-outline">Sin gastos registrados en el período seleccionado.</p>`;
+        } else {
+          const r = 54;
+          const circ = 2 * Math.PI * r;
+          let offset = 0;
+          const segs = entries.map(([cat, amt], idx) => {
+            const pct = amt / totalExpDonut;
+            const len = Math.max(2, pct * circ - 2);
+            const seg = `<circle cx="70" cy="70" r="${r}" fill="none" stroke="${palette[idx % palette.length]}" stroke-width="18" stroke-dasharray="${len.toFixed(1)} ${(circ - len).toFixed(1)}" stroke-dashoffset="${(-offset).toFixed(1)}" transform="rotate(-90 70 70)"><title>${escapeHtml(cat)}: $${amt.toLocaleString('es-CO')} (${(pct * 100).toFixed(1)}%)</title></circle>`;
+            offset += pct * circ;
+            return seg;
+          }).join('');
+          donutEl.innerHTML = `
+            <svg viewBox="0 0 140 140" class="w-40 h-40">
+              <circle cx="70" cy="70" r="${r}" fill="none" stroke="#E4ECE9" stroke-width="18"/>
+              ${segs}
+              <text x="70" y="67" text-anchor="middle" fill="#0F2922" font-size="14" font-weight="800" font-family="Plus Jakarta Sans, sans-serif">${formatShortCOP(totalExpDonut)}</text>
+              <text x="70" y="82" text-anchor="middle" fill="#64748B" font-size="10" font-weight="600" font-family="Inter, sans-serif">Total Gastos</text>
+            </svg>
+          `;
+          legendEl.innerHTML = entries.map(([cat, amt], idx) => {
+            const pct = ((amt / totalExpDonut) * 100).toFixed(1);
+            return `
+              <div class="flex items-center justify-between gap-2 text-xs">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="w-3 h-3 rounded-full shrink-0" style="background:${palette[idx % palette.length]}"></span>
+                  <span class="font-semibold text-light-on-surface truncate">${escapeHtml(cat)}</span>
+                </div>
+                <span class="font-mono text-light-on-surface-variant tabular-nums shrink-0">$${amt.toLocaleString('es-CO')} <strong class="text-light-on-surface">(${pct}%)</strong></span>
+              </div>
+            `;
+          }).join('');
+        }
+      }
+
+      // 3. Rentabilidad Neta por Motocarro (Barras Divergentes: Ingresos vs Gastos + Repuestos)
+      const profEl = document.getElementById('profitability-by-unit-chart');
+      const profBadge = document.getElementById('profitability-margin-badge');
+      if (profEl) {
+        const vehMap = {};
+        (vehicles || []).forEach(v => { vehMap[String(v.plate || '').toUpperCase()] = v; });
+        const incByUnit = {};
+        const expByUnit = {};
         matchedTxs.forEach(t => {
           const isTransf = MotoData.isTransferTx ? MotoData.isTransferTx(t) : (t.type === 'transfer' || t.category === 'Transferencia');
           if (isTransf || t.category === 'Apertura de cuenta') return;
-          if (t.type !== txType || !t.plate || t.plate === 'General' || t.plate === 'General flota' || t.plate === 'Entre cuentas') return;
+          if (!t.plate || t.plate === 'General' || t.plate === 'General flota' || t.plate === 'Entre cuentas') return;
           const pKey = String(t.plate).trim().toUpperCase();
-          totals[pKey] = (totals[pKey] || 0) + Number(t.amount || 0);
+          if (t.type === 'income') incByUnit[pKey] = (incByUnit[pKey] || 0) + Number(t.amount || 0);
+          else if (t.type === 'expense') expByUnit[pKey] = (expByUnit[pKey] || 0) + Number(t.amount || 0);
         });
-        // Incluir el valor de los repuestos invertidos (consumidos de stock) por cada motocarro
-        if (txType === 'expense') {
-          const usages = MotoData.getPartUsages ? MotoData.getPartUsages() : [];
-          const dFrom = fromInput ? fromInput.value : '';
-          const dTo = toInput ? toInput.value : '';
-          const drvFilter = filterDriver ? filterDriver.value : 'all';
-          usages.forEach(u => {
-            const pKey = String(u.plate || '').trim().toUpperCase();
-            if (!pKey || pKey === 'GENERAL' || pKey === 'GENERAL FLOTA') return;
-            if ((dFrom || dTo) && !u.date) return;
-            if (dFrom && u.date && u.date < dFrom) return;
-            if (dTo && u.date && u.date > dTo) return;
-            if (drvFilter && drvFilter !== 'all') {
-              const veh = vehMap[pKey];
-              if (!veh || String(veh.driver || '').toLowerCase() !== drvFilter.toLowerCase()) return;
-            }
-            const partVal = Number(u.total !== undefined ? u.total : (Number(u.qty || 1) * Number(u.unitPrice || 0)));
-            if (Number.isFinite(partVal) && partVal > 0) {
-              totals[pKey] = (totals[pKey] || 0) + partVal;
-            }
-          });
-        }
-        const sorted = Object.entries(totals).sort((a, b) => b[1] - a[1]).slice(0, 6);
-        if (sorted.length === 0) {
-          el.innerHTML = `<p class="font-body text-body-sm text-light-on-surface-variant py-6 text-center">Sin ${txType === 'income' ? 'ingresos' : 'gastos'} asociados a motocarros en este período.</p>`;
-          return;
-        }
-        const maxU = Math.max(1, sorted[0][1]);
-        el.innerHTML = sorted.map(([plate, amt]) => {
-          const pct = Math.max(6, Math.round((amt / maxU) * 100));
-          const v = vehMap[plate] || {};
-          const drv = v.driver && v.driver !== 'Sin conductor' ? ` · ${v.driver}` : '';
-          return `
-            <div class="flex flex-col gap-1">
-              <div class="flex items-center justify-between text-xs">
-                <span class="font-mono font-bold text-light-on-surface">${plate}<span class="font-body font-normal text-light-on-surface-variant">${drv}</span></span>
-                <span class="font-mono font-semibold text-light-on-surface tabular-nums">$ ${amt.toLocaleString('es-CO')}</span>
-              </div>
-              <div class="w-full h-2.5 rounded-full bg-light-surface-container overflow-hidden">
-                <div class="h-full rounded-full ${barClass}" style="width: ${pct}%"></div>
-              </div>
-            </div>
-          `;
-        }).join('');
-      };
+        // Sumar repuestos consumidos por unidad
+        const usages = MotoData.getPartUsages ? MotoData.getPartUsages() : [];
+        const dFrom = fromInput ? fromInput.value : '';
+        const dTo = toInput ? toInput.value : '';
+        const drvFilter = filterDriver ? filterDriver.value : 'all';
+        usages.forEach(u => {
+          const pKey = String(u.plate || '').trim().toUpperCase();
+          if (!pKey || pKey === 'GENERAL' || pKey === 'GENERAL FLOTA') return;
+          if ((dFrom || dTo) && !u.date) return;
+          if (dFrom && u.date && u.date < dFrom) return;
+          if (dTo && u.date && u.date > dTo) return;
+          if (drvFilter && drvFilter !== 'all') {
+            const veh = vehMap[pKey];
+            if (!veh || String(veh.driver || '').toLowerCase() !== drvFilter.toLowerCase()) return;
+          }
+          const partVal = Number(u.total !== undefined ? u.total : (Number(u.qty || 1) * Number(u.unitPrice || 0)));
+          if (Number.isFinite(partVal) && partVal > 0) expByUnit[pKey] = (expByUnit[pKey] || 0) + partVal;
+        });
 
-      renderUnitBars('income-by-unit-chart', 'income', 'bg-light-primary');
-      renderUnitBars('expense-by-unit-chart', 'expense', 'bg-light-tertiary-container');
+        const allPlates = [...new Set([...Object.keys(incByUnit), ...Object.keys(expByUnit)])];
+        const rows = allPlates.map(p => {
+          const inc = incByUnit[p] || 0;
+          const exp = expByUnit[p] || 0;
+          const net = inc - exp;
+          const margin = inc > 0 ? Math.round((net / inc) * 100) : (exp > 0 ? -100 : 0);
+          return { plate: p, inc, exp, net, margin };
+        }).sort((a, b) => b.net - a.net).slice(0, 6);
+
+        const sumInc = rows.reduce((s, r) => s + r.inc, 0);
+        const sumNet = rows.reduce((s, r) => s + r.net, 0);
+        const globalMargin = sumInc > 0 ? Math.round((sumNet / sumInc) * 100) : 0;
+        if (profBadge) {
+          profBadge.textContent = `${globalMargin >= 0 ? '+' : ''}${globalMargin}% margen`;
+          profBadge.className = `font-label text-xs font-extrabold px-2.5 py-0.5 rounded-full tabular-nums ${globalMargin >= 0 ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}`;
+        }
+
+        if (rows.length === 0) {
+          profEl.innerHTML = `<p class="text-xs text-light-outline py-6 text-center">Sin movimientos asociados a motocarros en este período.</p>`;
+        } else {
+          const maxAbs = Math.max(1, ...rows.map(r => Math.abs(r.net)));
+          profEl.innerHTML = rows.map(r => {
+            const pctW = Math.max(6, Math.round((Math.abs(r.net) / maxAbs) * 100));
+            const isPos = r.net >= 0;
+            return `
+              <div class="grid grid-cols-12 items-center gap-2 text-xs">
+                <div class="col-span-3 font-mono font-bold text-light-on-surface truncate" title="Ingresos: $${r.inc.toLocaleString('es-CO')} | Gastos+Repuestos: $${r.exp.toLocaleString('es-CO')}">${escapeHtml(r.plate)}</div>
+                <div class="col-span-7 flex flex-col gap-0.5">
+                  <div class="flex items-center justify-between text-[10px] font-mono">
+                    <span class="${!isPos ? 'text-rose-700 font-bold' : 'text-transparent'}">${!isPos ? formatShortCOP(r.net) : '.'}</span>
+                    <span class="${isPos ? 'text-emerald-700 font-bold' : 'text-transparent'}">${isPos ? '+' + formatShortCOP(r.net) : '.'}</span>
+                  </div>
+                  <div class="grid grid-cols-2 items-center h-2.5 bg-light-surface-container rounded-full overflow-hidden">
+                    <div class="flex justify-end h-full border-r border-slate-300">
+                      ${!isPos ? `<div class="h-full bg-rose-500 rounded-l-full" style="width:${pctW}%"></div>` : ''}
+                    </div>
+                    <div class="flex justify-start h-full">
+                      ${isPos ? `<div class="h-full bg-emerald-600 rounded-r-full" style="width:${pctW}%"></div>` : ''}
+                    </div>
+                  </div>
+                </div>
+                <div class="col-span-2 text-right">
+                  <span class="inline-block px-1.5 py-0.5 rounded text-[11px] font-mono font-bold ${isPos ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}">${r.margin >= 0 ? '+' : ''}${r.margin}%</span>
+                </div>
+              </div>
+            `;
+          }).join('');
+        }
+      }
     }
 
     function applyDashboardFilters() {
@@ -2855,24 +3180,71 @@
       if (incEl) incEl.textContent = '$ ' + incTotal.toLocaleString('es-CO');
       if (incDeltaEl) incDeltaEl.textContent = `${incCount} reg.`;
       if (expEl) expEl.textContent = '$ ' + expTotal.toLocaleString('es-CO');
-      if (expDeltaEl) expDeltaEl.textContent = `${expCount} reg.`;
-      if (balEl) balEl.textContent = '$ ' + netBalance.toLocaleString('es-CO');
-      if (balStatusEl) balStatusEl.textContent = netBalance >= 0 ? 'Disponible' : 'Déficit';
+      if (expDeltaEl) expDeltaEl.textContent = `${expCount} egresos`;
+      if (balEl) {
+        balEl.textContent = (netBalance < 0 ? '-$ ' : '$ ') + Math.abs(netBalance).toLocaleString('es-CO');
+        balEl.className = `font-headline text-xl font-extrabold tabular-nums tracking-tight ${netBalance >= 0 ? 'text-emerald-700' : 'text-rose-700'}`;
+      }
+      if (balStatusEl) {
+        balStatusEl.textContent = netBalance >= 0 ? 'Superávit' : 'Déficit';
+        balStatusEl.className = `font-label text-[11px] font-bold px-2 py-0.5 rounded-full whitespace-nowrap ${netBalance >= 0 ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-rose-50 text-rose-700 border border-rose-200'}`;
+      }
+      const balBarEl = document.getElementById('kpi-balance-bar');
+      if (balBarEl) {
+        const sumIO = Math.max(1, incTotal + expTotal);
+        const incRatio = Math.round((incTotal / sumIO) * 100);
+        balBarEl.innerHTML = `
+          <div class="w-full h-2.5 rounded-full bg-light-surface-container overflow-hidden flex">
+            <div class="h-full bg-emerald-500 transition-all duration-300" style="width: ${incRatio}%"></div>
+            <div class="h-full bg-rose-400 transition-all duration-300" style="width: ${100 - incRatio}%"></div>
+          </div>
+          <div class="flex items-center justify-between text-[10px] font-mono text-light-outline">
+            <span>Ing ${incRatio}%</span><span>Gas ${100 - incRatio}%</span>
+          </div>
+        `;
+      }
 
       let paidTodayCnt = 0;
       let pendingTodayCnt = 0;
       let restingTodayCnt = 0;
       let workshopCnt = 0;
+      let paidTodayAmt = 0;
+      let targetTodayAmt = 0;
       vehicles.forEach(v => {
-        const ws = MotoData.getVehicleWorkStatus ? MotoData.getVehicleWorkStatus(v) : { code: v.status === 'workshop' ? 'workshop' : 'pending' };
-        if (ws.code === 'paid') paidTodayCnt++;
-        else if (ws.code === 'pending') pendingTodayCnt++;
-        else if (ws.code === 'resting') restingTodayCnt++;
+        const ws = MotoData.getVehicleWorkStatus ? MotoData.getVehicleWorkStatus(v) : { code: v.status === 'workshop' ? 'workshop' : 'pending', paidToday: 0, expectedRate: Number(v.dailyRate || 45000) };
+        if (ws.code === 'paid') {
+          paidTodayCnt++;
+          paidTodayAmt += Number(ws.paidToday || ws.expectedRate || 0);
+          targetTodayAmt += Number(ws.expectedRate || 0);
+        } else if (ws.code === 'pending') {
+          pendingTodayCnt++;
+          targetTodayAmt += Number(ws.expectedRate || 0);
+        } else if (ws.code === 'resting') restingTodayCnt++;
         else if (ws.code === 'workshop') workshopCnt++;
       });
 
+      const activeExpectedToday = paidTodayCnt + pendingTodayCnt;
+      const effPct = activeExpectedToday > 0 ? Math.round((paidTodayCnt / activeExpectedToday) * 100) : (vehicles.length > 0 ? 100 : 0);
+      const ringEl = document.getElementById('kpi-collection-ring');
+      if (ringEl) {
+        const r = 22;
+        const c = 2 * Math.PI * r;
+        const d = (effPct / 100) * c;
+        ringEl.innerHTML = `
+          <svg viewBox="0 0 56 56" class="w-14 h-14">
+            <circle cx="28" cy="28" r="${r}" fill="none" stroke="#E4ECE9" stroke-width="6"/>
+            <circle cx="28" cy="28" r="${r}" fill="none" stroke="#0E9469" stroke-width="6" stroke-linecap="round" stroke-dasharray="${d.toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 28 28)"/>
+            <text x="28" y="32" text-anchor="middle" fill="#0F2922" font-size="12" font-weight="800" font-family="Plus Jakarta Sans, sans-serif">${effPct}%</text>
+          </svg>
+        `;
+      }
+      const colBar = document.getElementById('kpi-collection-bar');
+      if (colBar) colBar.style.width = `${effPct}%`;
+      const colMeta = document.getElementById('kpi-collection-meta');
+      if (colMeta) colMeta.textContent = `${formatShortCOP(paidTodayAmt)} / ${formatShortCOP(targetTodayAmt)} meta hoy`;
+
       if (fleetCountEl) {
-        fleetCountEl.textContent = `${paidTodayCnt + pendingTodayCnt} / ${vehicles.length}`;
+        fleetCountEl.textContent = `${paidTodayCnt} de ${activeExpectedToday}`;
       }
       if (fleetRateEl) {
         let avgRate = 0;
@@ -2884,14 +3256,7 @@
         fleetRateEl.textContent = `$ ${(avgRate / 1000).toFixed(0)}k/día`;
       }
       if (fleetSubEl) {
-        if (vehicles.length === 0) {
-          fleetSubEl.textContent = 'Sin motocarros registrados';
-        } else {
-          const partsSub = [`${paidTodayCnt} pago${paidTodayCnt === 1 ? '' : 's'}`, `${pendingTodayCnt} pendiente${pendingTodayCnt === 1 ? '' : 's'}`];
-          if (restingTodayCnt > 0) partsSub.push(`${restingTodayCnt} descansando`);
-          if (workshopCnt > 0) partsSub.push(`${workshopCnt} en taller`);
-          fleetSubEl.textContent = partsSub.join(' · ');
-        }
+        fleetSubEl.textContent = vehicles.length === 0 ? 'Sin motocarros' : 'unidades pagadas hoy';
       }
 
       if (hasSpecificFilter) {
