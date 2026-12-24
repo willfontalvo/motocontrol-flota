@@ -138,6 +138,33 @@
 
     .ti {
       display: inline-flex;
+    }
+
+    /* Scroll horizontal contenido SOLO en celdas de Concepto / Detalle / Servicio para que toda la tabla quepa en pantalla */
+    .mc-cell-scroll {
+      display: block;
+      max-width: 220px;
+      overflow-x: auto;
+      white-space: nowrap;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(14, 148, 105, 0.35) transparent;
+      padding-bottom: 2px;
+    }
+    @media (min-width: 1280px) {
+      .mc-cell-scroll {
+        max-width: 265px;
+      }
+    }
+    .mc-cell-scroll::-webkit-scrollbar {
+      height: 4px;
+    }
+    .mc-cell-scroll::-webkit-scrollbar-thumb {
+      background: rgba(14, 148, 105, 0.35);
+      border-radius: 9999px;
+    }
+    .mc-cell-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
       align-items: center;
       justify-content: center;
       line-height: 1;
@@ -1283,6 +1310,11 @@ Limpiar
 <span>Repuestos en Stock</span>
 <span class="hidden inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full bg-warning-container text-on-warning-container font-label text-label-sm tabular-nums" id="badge-stock-low-tab">0</span>
 </button>
+<button aria-controls="panel-reports" aria-selected="false" class="main-tab inline-flex items-center gap-2 px-gutter-md py-2 rounded-xl bg-light-surface-container-low text-light-on-surface-variant hover:bg-light-surface-container font-label text-label-lg transition-colors duration-state-change" data-main-tab="reports" id="tab-maint-reports" role="tab" type="button">
+<i aria-hidden="true" class="ti ti-clipboard-list text-[20px] text-light-primary"></i>
+<span>Reportes de Novedades</span>
+<span class="hidden inline-flex items-center justify-center min-w-5 h-5 px-1.5 rounded-full bg-light-error-container text-light-on-error-container font-label text-label-sm tabular-nums" id="badge-open-reports-tab">0</span>
+</button>
 </div>
 </section>
 <!-- TAB PANEL 1: Maintenance Orders (Visible by default) -->
@@ -1477,6 +1509,37 @@ Limpiar
 </table>
 </div>
 </div>
+</div>
+</section>
+<!-- TAB PANEL 3: Equipment Novelty Reports (Hidden by default) -->
+<section class="hidden flex-col gap-gutter-md" id="panel-reports" role="tabpanel">
+<div class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-md flex flex-col lg:flex-row lg:items-center justify-between gap-gutter-md">
+<div class="flex flex-wrap items-center gap-gutter-sm flex-1">
+<div class="flex items-center gap-2">
+<label class="font-label text-label-sm text-light-on-surface-variant whitespace-nowrap" for="reports-plate-filter">Equipo:</label>
+<select class="rounded border border-light-outline-variant bg-light-surface-container-lowest font-body text-body-md text-light-on-surface px-3 py-2 focus:border-light-primary focus:ring-light-primary" id="reports-plate-filter">
+<option value="all">Todos los equipos</option>
+</select>
+</div>
+<div class="flex flex-wrap items-center gap-gutter-xs">
+<button class="report-filter-btn px-3 py-1.5 rounded font-label text-label-md bg-light-secondary-container text-light-on-secondary-container font-bold" data-report-filter="all" type="button">Todos (<span id="count-reports-all">0</span>)</button>
+<button class="report-filter-btn px-3 py-1.5 rounded font-label text-label-md bg-light-surface-container-low text-light-on-surface-variant hover:bg-light-surface-container" data-report-filter="open" type="button">Pendientes (<span id="count-reports-open">0</span>)</button>
+<button class="report-filter-btn px-3 py-1.5 rounded font-label text-label-md bg-light-surface-container-low text-light-on-surface-variant hover:bg-light-surface-container" data-report-filter="critical" type="button">Críticos (<span id="count-reports-critical">0</span>)</button>
+<button class="report-filter-btn px-3 py-1.5 rounded font-label text-label-md bg-light-surface-container-low text-light-on-surface-variant hover:bg-light-surface-container" data-report-filter="closed" type="button">Cerrados</button>
+</div>
+</div>
+<button class="inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-2 rounded bg-light-primary text-light-on-primary hover:bg-light-primary-container transition-colors duration-state-change shadow-xs font-label text-label-md shrink-0" id="open-report-modal-btn" type="button">
+<i class="ti ti-clipboard-plus text-[18px]"></i>
+<span>Agregar Reporte</span>
+</button>
+</div>
+<div class="flex flex-wrap items-center gap-3 text-xs font-label px-1">
+<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-red-50 text-red-700 border border-red-200"><span class="w-2 h-2 rounded-full bg-red-600"></span>Crítica (Atención inmediata)</span>
+<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200"><span class="w-2 h-2 rounded-full bg-amber-500"></span>Puede esperar</span>
+<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200"><span class="w-2 h-2 rounded-full bg-emerald-600"></span>Solucionada</span>
+</div>
+<div class="flex flex-col gap-gutter-md" id="reports-list-container">
+<!-- Populated dynamically by JS -->
 </div>
 </section>
 </main>
@@ -2368,6 +2431,25 @@ El conductor asignado es el mismo dueño / propietario del vehículo
 <div class="flex flex-col gap-1">
 <label class="font-label text-label-md text-light-on-surface font-semibold" for="mant-corrective-work">¿Qué trabajo o reparación se realizó? *</label>
 <textarea class="w-full rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-body text-body-md px-gutter-sm py-2 focus:border-light-primary focus:ring-light-primary" id="mant-corrective-work" placeholder="Ej. Cambio de volante de inercia en el motor, ajuste de piñón de arranque..." rows="2"></textarea>
+</div>
+<div class="p-3 rounded-lg bg-light-surface-container-low border border-light-outline-variant flex flex-col gap-2">
+<div class="flex items-center justify-between gap-2">
+<label class="font-label text-label-sm font-bold text-light-on-surface flex items-center gap-1.5" for="mant-corrective-report">
+<i class="ti ti-clipboard-list text-[16px] text-light-primary"></i>
+<span>Asociar a Reporte de Novedades (Opcional)</span>
+</label>
+</div>
+<select class="w-full rounded border border-light-outline-variant bg-light-surface text-light-on-surface font-body text-body-sm px-3 py-2 focus:border-light-primary" id="mant-corrective-report">
+<option value="">-- Sin reporte asociado --</option>
+</select>
+<div class="hidden flex-col gap-2 pt-1" id="mant-corrective-report-items-wrap">
+<span class="text-xs font-label text-light-on-surface-variant">Marca las novedades que quedaron solucionadas con esta orden correctiva:</span>
+<div class="flex flex-col gap-1.5" id="mant-corrective-report-items"></div>
+<label class="flex items-center gap-2 text-xs font-label font-semibold text-light-on-surface pt-1 cursor-pointer">
+<input class="rounded border-light-outline-variant text-light-primary focus:ring-light-primary" id="mant-close-report-on-save" type="checkbox"/>
+<span>Cerrar este reporte al guardar (si quedan novedades sin chulear, se generará automáticamente una orden de pendiente)</span>
+</label>
+</div>
 </div>
 </div>
 </section>
@@ -3641,6 +3723,59 @@ Volver al Inicio de Sesión
 <div class="flex items-center justify-end gap-gutter-sm pt-gutter-xs border-t border-light-outline-variant">
 <button class="px-gutter-md py-2 rounded border border-light-outline-variant font-label text-label-md text-light-on-surface hover:bg-light-surface-container-low" id="cancel-spare-part-btn" type="button">Cancelar</button>
 <button class="px-gutter-md py-2 rounded bg-light-primary text-light-on-primary font-label text-label-md hover:bg-light-primary-container shadow-sm" id="sp-submit-btn" type="submit">Guardar en Inventario</button>
+</div>
+</form>
+</div>
+</div>
+<!-- MODAL: Agregar Reporte de Novedades de Equipo -->
+<div aria-modal="true" class="fixed inset-0 z-50 bg-light-scrim/40 hidden items-center justify-center p-gutter-md" id="equipment-report-modal" role="dialog">
+<div class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md w-full max-w-xl p-gutter-lg flex flex-col gap-gutter-md max-h-[90vh] overflow-y-auto shadow-xl">
+<header class="flex items-center justify-between gap-gutter-sm border-b border-light-outline-variant pb-gutter-sm">
+<div class="flex items-center gap-2">
+<i class="ti ti-clipboard-plus text-[24px] text-light-primary"></i>
+<div>
+<h2 class="font-headline text-headline-sm text-light-on-surface">Nuevo Reporte de Novedades</h2>
+<p class="font-body text-body-sm text-light-on-surface-variant">Registra novedades críticas o pendientes por motocarro con código de seguimiento</p>
+</div>
+</div>
+<button aria-label="Cerrar modal" class="inline-flex items-center justify-center w-8 h-8 rounded text-light-on-surface-variant hover:bg-light-surface-container-low" id="close-report-modal-btn" type="button">
+<i class="ti ti-x text-[20px]"></i>
+</button>
+</header>
+<form class="flex flex-col gap-gutter-md" id="equipment-report-form" novalidate>
+<div class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-sm">
+<div class="flex flex-col gap-1">
+<label class="font-label text-label-md text-light-on-surface" for="rep-plate">Equipo (Motocarro) *</label>
+<select class="rounded border border-light-outline-variant bg-light-surface text-light-on-surface px-3 py-2 font-mono text-mono-md font-bold focus:border-light-primary" id="rep-plate" required="">
+<option value="">-- Seleccionar Motocarro --</option>
+</select>
+</div>
+<div class="flex flex-col gap-1">
+<label class="font-label text-label-md text-light-on-surface" for="rep-date">Fecha del reporte *</label>
+<input class="rounded border border-light-outline-variant bg-light-surface text-light-on-surface px-3 py-2 font-mono text-mono-md focus:border-light-primary" id="rep-date" required="" type="date"/>
+</div>
+</div>
+<div class="p-3 rounded-md bg-light-surface-container-low border border-light-outline-variant flex flex-col gap-2">
+<span class="font-label text-label-sm font-bold text-light-on-surface">Agregar novedades detectadas:</span>
+<div class="flex flex-col sm:flex-row gap-2">
+<input class="flex-1 min-w-0 rounded border border-light-outline-variant bg-light-surface text-light-on-surface px-3 py-2 text-sm focus:border-light-primary" id="rep-item-text" placeholder="Ej. Fuga de aceite en motor, bombillo stop quemado..." type="text"/>
+<select class="rounded border border-light-outline-variant bg-light-surface text-light-on-surface px-3 py-2 text-sm font-label focus:border-light-primary" id="rep-item-severity">
+<option value="critical">🔴 Crítica (Urgente)</option>
+<option value="normal">🟡 Puede esperar</option>
+</select>
+<button class="px-3 py-2 rounded bg-light-secondary-container text-light-on-secondary-container font-label text-label-md font-bold hover:bg-light-surface-variant shrink-0" id="btn-add-rep-item" type="button">+ Agregar</button>
+</div>
+<div class="flex flex-col gap-1.5 mt-1" id="rep-draft-items-list">
+<p class="text-xs text-light-outline italic">Aún no has agregado novedades a la lista.</p>
+</div>
+</div>
+<div class="flex flex-col gap-1">
+<label class="font-label text-label-md text-light-on-surface" for="rep-notes">Observaciones generales (Opcional)</label>
+<input class="rounded border border-light-outline-variant bg-light-surface text-light-on-surface px-3 py-2 text-sm focus:border-light-primary" id="rep-notes" placeholder="Ej. Reportado por conductor al finalizar turno..." type="text"/>
+</div>
+<div class="flex items-center justify-end gap-gutter-sm pt-gutter-xs border-t border-light-outline-variant">
+<button class="px-gutter-md py-2 rounded border border-light-outline-variant font-label text-label-md text-light-on-surface hover:bg-light-surface-container-low" id="cancel-report-modal-btn" type="button">Cancelar</button>
+<button class="px-gutter-md py-2 rounded bg-light-primary text-light-on-primary font-label text-label-md hover:bg-light-primary-container shadow-sm" type="submit">Guardar Reporte</button>
 </div>
 </form>
 </div>

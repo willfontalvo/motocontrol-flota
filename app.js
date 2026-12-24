@@ -2452,8 +2452,8 @@
                 <p class="font-body text-body-sm text-light-on-surface-variant whitespace-nowrap">${o.driver || '-'}</p>
               </td>
               <td class="px-gutter-md py-3">
-                <p class="font-body text-body-md text-light-on-surface whitespace-nowrap">${o.type || 'Preventivo'}</p>
-                <p class="font-body text-body-sm text-light-outline whitespace-nowrap">${o.desc || '-'}</p>
+                <p class="font-body text-body-md text-light-on-surface whitespace-nowrap">${escapeHtml(o.type || 'Preventivo')}</p>
+                <p class="mc-cell-scroll font-body text-body-sm text-light-outline" title="${escapeHtml(o.desc || '-')}">${escapeHtml(o.desc || '-')}</p>
               </td>
               <td class="px-gutter-md py-3">
                 <span class="font-body text-body-md text-light-on-surface tabular-nums whitespace-nowrap">${o.nextDate || o.date || '-'}</span>
@@ -2740,8 +2740,31 @@
           const isTransf = MotoData.isTransferTx ? MotoData.isTransferTx(t) : (t.type === 'transfer' || t.category === 'Transferencia');
           if (isTransf || t.category === 'Apertura de cuenta') return;
           if (t.type !== txType || !t.plate || t.plate === 'General' || t.plate === 'General flota' || t.plate === 'Entre cuentas') return;
-          totals[t.plate] = (totals[t.plate] || 0) + Number(t.amount || 0);
+          const pKey = String(t.plate).trim().toUpperCase();
+          totals[pKey] = (totals[pKey] || 0) + Number(t.amount || 0);
         });
+        // Incluir el valor de los repuestos invertidos (consumidos de stock) por cada motocarro
+        if (txType === 'expense') {
+          const usages = MotoData.getPartUsages ? MotoData.getPartUsages() : [];
+          const dFrom = fromInput ? fromInput.value : '';
+          const dTo = toInput ? toInput.value : '';
+          const drvFilter = filterDriver ? filterDriver.value : 'all';
+          usages.forEach(u => {
+            const pKey = String(u.plate || '').trim().toUpperCase();
+            if (!pKey || pKey === 'GENERAL' || pKey === 'GENERAL FLOTA') return;
+            if ((dFrom || dTo) && !u.date) return;
+            if (dFrom && u.date && u.date < dFrom) return;
+            if (dTo && u.date && u.date > dTo) return;
+            if (drvFilter && drvFilter !== 'all') {
+              const veh = vehMap[pKey];
+              if (!veh || String(veh.driver || '').toLowerCase() !== drvFilter.toLowerCase()) return;
+            }
+            const partVal = Number(u.total !== undefined ? u.total : (Number(u.qty || 1) * Number(u.unitPrice || 0)));
+            if (Number.isFinite(partVal) && partVal > 0) {
+              totals[pKey] = (totals[pKey] || 0) + partVal;
+            }
+          });
+        }
         const sorted = Object.entries(totals).sort((a, b) => b[1] - a[1]).slice(0, 6);
         if (sorted.length === 0) {
           el.innerHTML = `<p class="font-body text-body-sm text-light-on-surface-variant py-6 text-center">Sin ${txType === 'income' ? 'ingresos' : 'gastos'} asociados a motocarros en este período.</p>`;
@@ -3539,7 +3562,7 @@
 
           tr.innerHTML = `
             <td class="px-gutter-md py-3.5">
-              <span class="font-body text-body-md text-light-on-surface whitespace-nowrap">${escapeHtml(t.concept)}</span>
+              <span class="mc-cell-scroll font-body text-body-md text-light-on-surface" title="${escapeHtml(t.concept)}">${escapeHtml(t.concept)}</span>
               ${t.createdBy ? `<span class="block font-body text-[11px] text-light-outline">Turno: ${escapeHtml(t.createdBy)}</span>` : ''}
             </td>
             <td class="px-gutter-md py-3.5"><span class="font-mono text-mono-md text-light-on-surface font-bold whitespace-nowrap">${escapeHtml(t.plate || 'General')}</span></td>
@@ -4023,34 +4046,33 @@
   // =========================================================================
   function initMantenimientosLogic() {
     function switchMaintTab(target) {
-      const isOrders = target === 'orders';
-      const panelOrders = document.getElementById('panel-orders');
-      const panelInventory = document.getElementById('panel-inventory');
-      const tabOrders = document.getElementById('tab-maint-orders');
-      const tabInventory = document.getElementById('tab-maint-inventory');
+      const panels = {
+        orders: document.getElementById('panel-orders'),
+        inventory: document.getElementById('panel-inventory'),
+        reports: document.getElementById('panel-reports')
+      };
+      const tabs = {
+        orders: document.getElementById('tab-maint-orders'),
+        inventory: document.getElementById('tab-maint-inventory'),
+        reports: document.getElementById('tab-maint-reports')
+      };
 
-      if (panelOrders && panelInventory) {
-        panelOrders.classList.toggle('hidden', !isOrders);
-        panelOrders.classList.toggle('flex', isOrders);
-        panelInventory.classList.toggle('hidden', isOrders);
-        panelInventory.classList.toggle('flex', !isOrders);
-      }
+      Object.keys(panels).forEach(k => {
+        const active = k === target;
+        if (panels[k]) {
+          panels[k].classList.toggle('hidden', !active);
+          panels[k].classList.toggle('flex', active);
+        }
+        if (tabs[k]) {
+          tabs[k].setAttribute('aria-selected', active ? 'true' : 'false');
+          tabs[k].className = active
+            ? 'main-tab inline-flex items-center gap-2 px-gutter-md py-2 rounded-xl bg-light-secondary-container text-light-on-secondary-container font-label text-label-lg font-bold shadow-xs transition-colors duration-state-change'
+            : 'main-tab inline-flex items-center gap-2 px-gutter-md py-2 rounded-xl bg-light-surface-container-low text-light-on-surface-variant hover:bg-light-surface-container font-label text-label-lg transition-colors duration-state-change';
+        }
+      });
 
-      if (tabOrders) {
-        tabOrders.setAttribute('aria-selected', isOrders ? 'true' : 'false');
-        tabOrders.className = isOrders
-          ? 'main-tab inline-flex items-center gap-gutter-xs px-gutter-md py-2 rounded bg-light-surface-container-lowest text-light-on-surface font-label text-label-lg font-bold shadow-xs'
-          : 'main-tab inline-flex items-center gap-gutter-xs px-gutter-md py-2 rounded bg-light-surface-container-low text-light-on-surface-variant hover:bg-light-surface-container font-label text-label-lg transition-colors';
-      }
-
-      if (tabInventory) {
-        tabInventory.setAttribute('aria-selected', !isOrders ? 'true' : 'false');
-        tabInventory.className = !isOrders
-          ? 'main-tab inline-flex items-center gap-gutter-xs px-gutter-md py-2 rounded bg-light-surface-container-lowest text-light-on-surface font-label text-label-lg font-bold shadow-xs'
-          : 'main-tab inline-flex items-center gap-gutter-xs px-gutter-md py-2 rounded bg-light-surface-container-low text-light-on-surface-variant hover:bg-light-surface-container font-label text-label-lg transition-colors';
-      }
-
-      if (!isOrders) renderStockTable();
+      if (target === 'inventory') renderStockTable();
+      if (target === 'reports') renderReportsTab();
     }
 
     document.querySelectorAll('.main-tab').forEach(tab => {
@@ -4103,8 +4125,8 @@
               <span class="font-label text-label-md ${mState.isCorrective ? 'text-warning' : 'text-light-primary'} whitespace-nowrap">${o.type || 'Preventivo'}</span>
             </td>
             <td class="px-gutter-md py-3">
-              <p class="font-body text-body-md text-light-on-surface whitespace-nowrap">${o.desc || '-'}</p>
-              <p class="font-body text-body-sm text-light-outline whitespace-nowrap">${o.partsUsed || 'Mano de obra y repuestos'}${remLabel ? ` · ${remLabel}` : ''}</p>
+              <p class="mc-cell-scroll font-body text-body-md text-light-on-surface" title="${escapeHtml(o.desc || '-')}">${escapeHtml(o.desc || '-')}${o.reportCode ? ` <span class="inline-flex items-center px-1.5 py-0.5 rounded bg-light-secondary-container text-light-on-secondary-container font-mono text-[10px] font-bold ml-1">${escapeHtml(o.reportCode)}</span>` : ''}</p>
+              <p class="mc-cell-scroll font-body text-body-sm text-light-outline" title="${escapeHtml(o.partsUsed || 'Mano de obra y repuestos')}">${escapeHtml(o.partsUsed || 'Mano de obra y repuestos')}${remLabel ? ` · ${escapeHtml(remLabel)}` : ''}</p>
             </td>
             <td class="px-gutter-md py-3">
               <p class="font-body text-body-md text-light-on-surface tabular-nums whitespace-nowrap font-medium">${o.nextDate || o.date || '-'}</p>
@@ -4383,8 +4405,8 @@
         tr.className = 'hover:bg-light-surface-container-low transition-colors duration-state-change';
         tr.innerHTML = `
           <td class="px-gutter-md py-3"><span class="font-mono text-mono-md font-bold text-light-on-surface whitespace-nowrap">${u.plate || '-'}</span></td>
-          <td class="px-gutter-md py-3 font-body text-body-md text-light-on-surface">${u.partName || u.partCode || '-'}</td>
-          <td class="px-gutter-md py-3"><span class="font-label text-label-sm px-2 py-0.5 rounded bg-light-surface-container text-light-on-surface-variant">${u.service || 'Mantenimiento'}</span></td>
+          <td class="px-gutter-md py-3"><span class="mc-cell-scroll font-body text-body-md text-light-on-surface" title="${escapeHtml(u.partName || u.partCode || '-')}">${escapeHtml(u.partName || u.partCode || '-')}</span></td>
+          <td class="px-gutter-md py-3"><span class="mc-cell-scroll font-label text-label-sm px-2 py-0.5 rounded bg-light-surface-container text-light-on-surface-variant" title="${escapeHtml(u.service || 'Mantenimiento')}">${escapeHtml(u.service || 'Mantenimiento')}</span></td>
           <td class="px-gutter-md py-3 font-mono text-mono-md tabular-nums whitespace-nowrap">${u.qty || 1} und.</td>
           <td class="px-gutter-md py-3 font-body text-body-sm text-light-outline tabular-nums whitespace-nowrap">${u.date || '-'}</td>
           <td class="px-gutter-md py-3 text-right font-mono text-mono-md font-semibold text-light-on-surface tabular-nums whitespace-nowrap">$ ${(u.total || 0).toLocaleString('es-CO')}</td>
@@ -5187,13 +5209,339 @@
       });
     }
 
+    // =========================================================================
+    // PESTAÑA 3: REPORTES DE NOVEDADES POR EQUIPO (CHECKLIST + CÓDIGO + CIERRE)
+    // =========================================================================
+    let reportStatusFilter = 'all';
+    const reportsPlateFilter = document.getElementById('reports-plate-filter');
+    const reportsListContainer = document.getElementById('reports-list-container');
+
+    function populateReportsPlateSelects() {
+      const vehicles = (MotoData.getVehicles ? MotoData.getVehicles() : []).filter(v => v.status !== 'sold');
+      if (reportsPlateFilter) {
+        const prev = reportsPlateFilter.value || 'all';
+        reportsPlateFilter.innerHTML = '<option value="all">Todos los equipos</option>';
+        vehicles.forEach(v => {
+          const opt = document.createElement('option');
+          opt.value = v.plate;
+          opt.textContent = `${v.plate}${v.driver && v.driver !== 'Sin conductor' ? ' · ' + v.driver : ''}`;
+          reportsPlateFilter.appendChild(opt);
+        });
+        reportsPlateFilter.value = Array.from(reportsPlateFilter.options).some(o => o.value === prev) ? prev : 'all';
+      }
+      const repPlateSel = document.getElementById('rep-plate');
+      if (repPlateSel) {
+        const prevM = repPlateSel.value || '';
+        repPlateSel.innerHTML = '<option value="">-- Seleccionar Motocarro --</option>';
+        vehicles.forEach(v => {
+          const opt = document.createElement('option');
+          opt.value = v.plate;
+          opt.textContent = `${v.plate} (${v.color || 'Azul'}${v.driver && v.driver !== 'Sin conductor' ? ' — ' + v.driver : ''})`;
+          repPlateSel.appendChild(opt);
+        });
+        if (prevM && Array.from(repPlateSel.options).some(o => o.value === prevM)) repPlateSel.value = prevM;
+      }
+    }
+
+    function renderReportsTab() {
+      populateReportsPlateSelects();
+      const reports = MotoData.getEquipmentReports ? MotoData.getEquipmentReports() : [];
+      const openReports = reports.filter(r => r.status !== 'closed');
+      const criticalReports = openReports.filter(r => (r.items || []).some(it => !it.solved && it.severity === 'critical'));
+
+      const allEl = document.getElementById('count-reports-all');
+      const openEl = document.getElementById('count-reports-open');
+      const critEl = document.getElementById('count-reports-critical');
+      const badgeTab = document.getElementById('badge-open-reports-tab');
+      if (allEl) allEl.textContent = reports.length;
+      if (openEl) openEl.textContent = openReports.length;
+      if (critEl) critEl.textContent = criticalReports.length;
+      if (badgeTab) {
+        badgeTab.textContent = openReports.length;
+        badgeTab.classList.toggle('hidden', openReports.length === 0);
+      }
+
+      if (!reportsListContainer) return;
+      const plateVal = reportsPlateFilter ? reportsPlateFilter.value : 'all';
+      const filtered = reports.filter(r => {
+        if (plateVal !== 'all' && String(r.plate || '').toUpperCase() !== plateVal.toUpperCase()) return false;
+        if (reportStatusFilter === 'open') return r.status !== 'closed';
+        if (reportStatusFilter === 'closed') return r.status === 'closed';
+        if (reportStatusFilter === 'critical') return r.status !== 'closed' && (r.items || []).some(it => !it.solved && it.severity === 'critical');
+        return true;
+      });
+
+      reportsListContainer.innerHTML = '';
+      if (filtered.length === 0) {
+        reportsListContainer.innerHTML = `
+          <div class="bg-light-surface-container-lowest border border-dashed border-light-outline-variant rounded-md p-10 text-center flex flex-col items-center gap-2">
+            <i class="ti ti-clipboard-check text-[42px] text-light-outline"></i>
+            <p class="font-headline text-headline-sm text-light-on-surface font-bold">No hay reportes de novedades en esta vista</p>
+            <p class="text-sm text-light-on-surface-variant max-w-md">Crea un reporte cuando un conductor o mecánico detecte novedades críticas o pendientes en algún motocarro.</p>
+          </div>
+        `;
+        return;
+      }
+
+      filtered.forEach(r => {
+        const items = Array.isArray(r.items) ? r.items : [];
+        const solvedCnt = items.filter(it => it.solved).length;
+        const pendingCnt = items.length - solvedCnt;
+        const hasCriticalPending = items.some(it => !it.solved && it.severity === 'critical');
+        const isClosed = r.status === 'closed';
+
+        const statusBadge = isClosed
+          ? '<span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">✅ Cerrado</span>'
+          : (hasCriticalPending
+            ? '<span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-red-100 text-red-800">🔴 Crítico abierto</span>'
+            : '<span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">🟡 Pendiente</span>');
+
+        const card = document.createElement('article');
+        card.className = 'bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-md flex flex-col gap-3 shadow-xs';
+        card.innerHTML = `
+          <header class="flex flex-wrap items-center justify-between gap-2 border-b border-light-outline-variant pb-2.5">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="font-mono text-sm font-bold px-2.5 py-0.5 rounded bg-light-primary text-light-on-primary">${escapeHtml(r.code)}</span>
+              <span class="font-mono text-sm font-bold text-light-on-surface">${escapeHtml(r.plate)}</span>
+              <span class="text-xs text-light-on-surface-variant">· ${escapeHtml(r.driver || 'Sin conductor')}</span>
+              <span class="text-xs font-mono text-light-outline">· ${escapeHtml(r.date || '-')}</span>
+              ${statusBadge}
+              ${r.parentReportCode ? `<span class="text-[11px] font-mono px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">Pendiente de ${escapeHtml(r.parentReportCode)}</span>` : ''}
+              ${r.followUpReportCode ? `<span class="text-[11px] font-mono px-2 py-0.5 rounded bg-light-secondary-container text-light-on-secondary-container">Generó ${escapeHtml(r.followUpReportCode)}</span>` : ''}
+            </div>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="text-xs font-label font-semibold text-light-on-surface-variant mr-1">${solvedCnt}/${items.length} solucionadas</span>
+              ${!isClosed ? `
+                <button type="button" class="btn-attend-report inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-label font-bold bg-light-secondary-container text-light-on-secondary-container hover:bg-light-surface-variant transition" data-id="${escapeHtml(r.id)}" data-plate="${escapeHtml(r.plate)}" title="Registrar mantenimiento correctivo asociado a este reporte">
+                  <i class="ti ti-tool text-[14px]"></i><span>Atender Correctivo</span>
+                </button>
+                <button type="button" class="btn-close-report inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-label font-bold bg-light-primary text-light-on-primary hover:bg-light-primary-container transition" data-id="${escapeHtml(r.id)}" data-code="${escapeHtml(r.code)}" data-pending="${pendingCnt}" title="Cerrar orden de reporte (si quedan pendientes genera nueva orden)">
+                  <i class="ti ti-circle-check text-[14px]"></i><span>Cerrar Orden</span>
+                </button>
+              ` : ''}
+              <button type="button" class="btn-delete-report delete-order-btn inline-flex items-center p-1 rounded text-red-500 hover:text-red-700 hover:bg-red-50 transition" data-id="${escapeHtml(r.id)}" data-code="${escapeHtml(r.code)}" title="Eliminar reporte">
+                <i class="ti ti-trash text-[16px]"></i>
+              </button>
+            </div>
+          </header>
+          <div class="flex flex-col gap-1.5">
+            ${items.map(it => {
+              const rowCls = it.solved
+                ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                : (it.severity === 'critical'
+                  ? 'bg-red-50 border-red-200 text-red-900'
+                  : 'bg-amber-50 border-amber-200 text-amber-900');
+              const sevTag = it.solved
+                ? '<span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-200/70 text-emerald-900 shrink-0">Solucionada</span>'
+                : (it.severity === 'critical'
+                  ? '<span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-red-200/80 text-red-900 shrink-0">Crítica</span>'
+                  : '<span class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-amber-200/80 text-amber-900 shrink-0">Puede esperar</span>');
+              return `
+                <label class="flex items-center justify-between gap-2 px-3 py-2 rounded border ${rowCls} cursor-pointer">
+                  <div class="flex items-center gap-2.5 min-w-0">
+                    <input type="checkbox" class="rep-item-check rounded text-light-primary focus:ring-light-primary shrink-0" data-report-id="${escapeHtml(r.id)}" data-item-id="${escapeHtml(it.id)}" ${it.solved ? 'checked' : ''} ${isClosed ? 'disabled' : ''}/>
+                    <span class="mc-cell-scroll text-sm font-medium ${it.solved ? 'line-through opacity-80' : ''}" title="${escapeHtml(it.text)}">${escapeHtml(it.text)}</span>
+                  </div>
+                  ${sevTag}
+                </label>
+              `;
+            }).join('')}
+          </div>
+          ${r.notes || (r.linkedOrderIds && r.linkedOrderIds.length > 0) ? `
+          <footer class="flex flex-wrap items-center justify-between gap-2 text-xs text-light-outline pt-1 border-t border-light-outline-variant/60">
+            <span>${r.notes ? escapeHtml(r.notes) : ''}</span>
+            ${r.linkedOrderIds && r.linkedOrderIds.length > 0 ? `<span class="font-mono text-light-primary font-semibold">Órdenes correctivas asociadas: ${r.linkedOrderIds.length}</span>` : ''}
+          </footer>` : ''}
+        `;
+        reportsListContainer.appendChild(card);
+      });
+
+      reportsListContainer.querySelectorAll('.rep-item-check').forEach(cb => {
+        cb.addEventListener('change', () => {
+          const res = MotoData.toggleReportItemSolved(cb.dataset.reportId, cb.dataset.itemId);
+          if (!res || !res.success) {
+            alert('⚠️ ' + (res?.message || 'No se pudo actualizar la novedad.'));
+          }
+          renderReportsTab();
+        });
+      });
+
+      reportsListContainer.querySelectorAll('.btn-attend-report').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const repId = btn.dataset.id;
+          const plate = btn.dataset.plate;
+          navigateTo('form-mantenimiento');
+          setTimeout(() => {
+            const placaSel = document.getElementById('mant-motocarro');
+            const clsSel = document.getElementById('mant-clasificacion');
+            if (placaSel && plate) {
+              placaSel.value = plate;
+              placaSel.dispatchEvent(new Event('change'));
+            }
+            if (clsSel) {
+              clsSel.value = 'Correctivo';
+              clsSel.dispatchEvent(new Event('change'));
+            }
+            setTimeout(() => {
+              const repSel = document.getElementById('mant-corrective-report');
+              if (repSel && repId) {
+                repSel.value = repId;
+                repSel.dispatchEvent(new Event('change'));
+              }
+            }, 60);
+          }, 50);
+        });
+      });
+
+      reportsListContainer.querySelectorAll('.btn-close-report').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const repId = btn.dataset.id;
+          const code = btn.dataset.code;
+          const pending = Number(btn.dataset.pending || 0);
+          const msg = pending > 0
+            ? `El reporte ${code} todavía tiene ${pending} novedad(es) sin solucionar.\n\nAl cerrar esta orden, se generará automáticamente una nueva orden de pendiente con esas ${pending} novedad(es). ¿Deseas continuar?`
+            : `Todas las novedades de ${code} están solucionadas. ¿Confirmas cerrar esta orden de reporte?`;
+          if (await showMotoConfirm(msg, { title: `Cerrar reporte ${code}` })) {
+            const res = MotoData.closeEquipmentReport(repId, { createPendingFollowUp: true });
+            if (res && res.success) {
+              renderReportsTab();
+              if (res.followUpReport) {
+                alert(`✅ Reporte ${code} cerrado.\nSe generó automáticamente la orden pendiente ${res.followUpReport.code} con ${res.pendingCount} novedad(es) faltante(s).`);
+              } else {
+                alert(`✅ Reporte ${code} cerrado al 100% solucionado.`);
+              }
+            } else {
+              alert('⚠️ ' + (res?.message || 'No se pudo cerrar el reporte.'));
+            }
+          }
+        });
+      });
+
+      reportsListContainer.querySelectorAll('.btn-delete-report').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          if (await showMotoConfirm(`¿Seguro que deseas eliminar el reporte ${btn.dataset.code}?`, { title: 'Eliminar reporte' })) {
+            const res = MotoData.deleteEquipmentReport(btn.dataset.id);
+            if (res && res.success) renderReportsTab();
+            else alert('⚠️ ' + (res?.message || 'No se pudo eliminar el reporte.'));
+          }
+        });
+      });
+      applyRolePermissions();
+    }
+
+    if (reportsPlateFilter) reportsPlateFilter.addEventListener('change', renderReportsTab);
+    document.querySelectorAll('.report-filter-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        reportStatusFilter = btn.dataset.reportFilter || 'all';
+        document.querySelectorAll('.report-filter-btn').forEach(b => {
+          const active = b === btn;
+          b.className = active
+            ? 'report-filter-btn px-3 py-1.5 rounded font-label text-label-md bg-light-secondary-container text-light-on-secondary-container font-bold'
+            : 'report-filter-btn px-3 py-1.5 rounded font-label text-label-md bg-light-surface-container-low text-light-on-surface-variant hover:bg-light-surface-container';
+        });
+        renderReportsTab();
+      });
+    });
+
+    // Modal Nuevo Reporte de Novedades
+    const reportModal = document.getElementById('equipment-report-modal');
+    const reportForm = document.getElementById('equipment-report-form');
+    let draftReportItems = [];
+
+    function renderDraftReportItems() {
+      const box = document.getElementById('rep-draft-items-list');
+      if (!box) return;
+      if (draftReportItems.length === 0) {
+        box.innerHTML = '<p class="text-xs text-light-outline italic">Aún no has agregado novedades a la lista.</p>';
+        return;
+      }
+      box.innerHTML = draftReportItems.map((it, i) => `
+        <div class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded border text-xs ${it.severity === 'critical' ? 'bg-red-50 border-red-200 text-red-900' : 'bg-amber-50 border-amber-200 text-amber-900'}">
+          <span class="font-medium">${it.severity === 'critical' ? '🔴' : '🟡'} ${escapeHtml(it.text)}</span>
+          <button type="button" class="btn-rm-draft-item text-red-600 hover:text-red-800 font-bold px-1" data-idx="${i}">✕</button>
+        </div>
+      `).join('');
+      box.querySelectorAll('.btn-rm-draft-item').forEach(b => {
+        b.addEventListener('click', () => {
+          draftReportItems.splice(Number(b.dataset.idx), 1);
+          renderDraftReportItems();
+        });
+      });
+    }
+
+    function toggleReportModal(show) {
+      if (!reportModal) return;
+      reportModal.classList.toggle('hidden', !show);
+      reportModal.classList.toggle('flex', show);
+      if (show) {
+        populateReportsPlateSelects();
+        const dInp = document.getElementById('rep-date');
+        if (dInp && !dInp.value) dInp.value = getTodayISO();
+        draftReportItems = [];
+        renderDraftReportItems();
+      }
+    }
+
+    document.getElementById('open-report-modal-btn')?.addEventListener('click', () => toggleReportModal(true));
+    document.getElementById('close-report-modal-btn')?.addEventListener('click', () => toggleReportModal(false));
+    document.getElementById('cancel-report-modal-btn')?.addEventListener('click', () => toggleReportModal(false));
+
+    document.getElementById('btn-add-rep-item')?.addEventListener('click', () => {
+      const txtInp = document.getElementById('rep-item-text');
+      const sevSel = document.getElementById('rep-item-severity');
+      const text = (txtInp?.value || '').trim();
+      if (!text) {
+        alert('Escribe la novedad detectada antes de agregarla.');
+        txtInp?.focus();
+        return;
+      }
+      draftReportItems.push({ text, severity: sevSel?.value === 'critical' ? 'critical' : 'normal' });
+      if (txtInp) txtInp.value = '';
+      renderDraftReportItems();
+      txtInp?.focus();
+    });
+
+    if (reportForm) {
+      reportForm.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const plate = document.getElementById('rep-plate')?.value || '';
+        const date = document.getElementById('rep-date')?.value || getTodayISO();
+        const notes = document.getElementById('rep-notes')?.value.trim() || '';
+        const pendingTxt = (document.getElementById('rep-item-text')?.value || '').trim();
+        if (pendingTxt) {
+          const sevSel = document.getElementById('rep-item-severity');
+          draftReportItems.push({ text: pendingTxt, severity: sevSel?.value === 'critical' ? 'critical' : 'normal' });
+        }
+        if (!plate) {
+          alert('Selecciona el equipo (motocarro) para el reporte.');
+          return;
+        }
+        if (draftReportItems.length === 0) {
+          alert('Agrega al menos una novedad al reporte.');
+          return;
+        }
+        const res = MotoData.addEquipmentReport({ plate, date, items: draftReportItems, notes });
+        if (!res || !res.success) {
+          alert('⚠️ ' + (res?.message || 'No se pudo guardar el reporte.'));
+          return;
+        }
+        reportForm.reset();
+        draftReportItems = [];
+        toggleReportModal(false);
+        renderReportsTab();
+        alert(`✅ Reporte ${res.report.code} creado para ${plate} con ${res.report.items.length} novedad(es).`);
+      });
+    }
+
     renderOrdersTable();
     renderStockTable();
     renderUsageTable();
+    renderReportsTab();
     window.addEventListener('motocontrol-data-updated', () => {
       renderOrdersTable();
       renderStockTable();
       renderUsageTable();
+      renderReportsTab();
     });
   }
 
@@ -5848,7 +6196,7 @@
               <span class="font-body text-body-sm text-light-outline tabular-nums whitespace-nowrap">${escapeHtml(t.date || '-')}</span>
             </td>
             <td class="px-gutter-md py-3">
-              <p class="font-body text-body-md text-light-on-surface whitespace-nowrap">${escapeHtml(t.concept || '-')}</p>
+              <p class="mc-cell-scroll font-body text-body-md text-light-on-surface" title="${escapeHtml(t.concept || '-')}">${escapeHtml(t.concept || '-')}</p>
               ${t.createdBy ? `<p class="font-body text-[11px] text-light-outline whitespace-nowrap">Turno: ${escapeHtml(t.createdBy)}</p>` : ''}
             </td>
             <td class="px-gutter-md py-3">
@@ -7094,6 +7442,61 @@
       mantFechaInput.addEventListener('change', calcNextMaintenanceDate);
     }
 
+    const mantCorrReportSel = document.getElementById('mant-corrective-report');
+    const mantCorrReportItemsWrap = document.getElementById('mant-corrective-report-items-wrap');
+    const mantCorrReportItemsBox = document.getElementById('mant-corrective-report-items');
+    const mantCloseReportChk = document.getElementById('mant-close-report-on-save');
+
+    function populateCorrectiveReportsForPlate() {
+      if (!mantCorrReportSel) return;
+      const plate = String(document.getElementById('mant-motocarro')?.value || '').trim().toUpperCase();
+      const reports = (MotoData.getEquipmentReports ? MotoData.getEquipmentReports() : [])
+        .filter(r => r.status !== 'closed' && (!plate || String(r.plate || '').toUpperCase() === plate));
+      const prev = mantCorrReportSel.value || '';
+      mantCorrReportSel.innerHTML = '<option value="">-- Sin reporte asociado --</option>';
+      reports.forEach(r => {
+        const pend = (r.items || []).filter(it => !it.solved).length;
+        const opt = document.createElement('option');
+        opt.value = r.id;
+        opt.dataset.code = r.code;
+        opt.textContent = `${r.code} (${r.plate}) — ${pend} novedad(es) pendiente(s)`;
+        mantCorrReportSel.appendChild(opt);
+      });
+      if (prev && Array.from(mantCorrReportSel.options).some(o => o.value === prev)) {
+        mantCorrReportSel.value = prev;
+      }
+      renderSelectedCorrectiveReportItems();
+    }
+
+    function renderSelectedCorrectiveReportItems() {
+      if (!mantCorrReportItemsWrap || !mantCorrReportItemsBox || !mantCorrReportSel) return;
+      const repId = mantCorrReportSel.value;
+      if (!repId) {
+        mantCorrReportItemsWrap.classList.add('hidden');
+        mantCorrReportItemsWrap.classList.remove('flex');
+        mantCorrReportItemsBox.innerHTML = '';
+        return;
+      }
+      const rep = (MotoData.getEquipmentReports ? MotoData.getEquipmentReports() : []).find(r => r.id === repId);
+      const pendingItems = rep ? (rep.items || []).filter(it => !it.solved) : [];
+      if (pendingItems.length === 0) {
+        mantCorrReportItemsWrap.classList.add('hidden');
+        mantCorrReportItemsWrap.classList.remove('flex');
+        return;
+      }
+      mantCorrReportItemsWrap.classList.remove('hidden');
+      mantCorrReportItemsWrap.classList.add('flex');
+      mantCorrReportItemsBox.innerHTML = pendingItems.map(it => `
+        <label class="flex items-center gap-2 px-2.5 py-1.5 rounded border text-xs cursor-pointer ${it.severity === 'critical' ? 'bg-red-50 border-red-200 text-red-900' : 'bg-amber-50 border-amber-200 text-amber-900'}">
+          <input type="checkbox" class="mant-solve-rep-item rounded text-light-primary focus:ring-light-primary" value="${escapeHtml(it.id)}" checked/>
+          <span>${it.severity === 'critical' ? '🔴' : '🟡'} ${escapeHtml(it.text)}</span>
+        </label>
+      `).join('');
+    }
+
+    mantCorrReportSel?.addEventListener('change', renderSelectedCorrectiveReportItems);
+    document.getElementById('mant-motocarro')?.addEventListener('change', populateCorrectiveReportsForPlate);
+
     const mantClassSel = document.getElementById('mant-clasificacion');
     const mantCorrStatusWrap = document.getElementById('mant-corrective-status-wrap');
     const mantNextScheduleBox = document.getElementById('mant-next-schedule-box');
@@ -7114,6 +7517,7 @@
       if (mantRemindersWrap) mantRemindersWrap.classList.toggle('hidden', isCorr);
       if (isCorr) {
         populateCorrectiveSystemsUI();
+        populateCorrectiveReportsForPlate();
         if (mantNextDateInput) mantNextDateInput.value = '';
       } else {
         calcNextMaintenanceDate();
@@ -7230,11 +7634,15 @@
             ? (document.getElementById('mant-corrective-status')?.value || 'done')
             : 'valid';
           const mantReminderDays = getReminderDays('mant-reminders-group', [15, 7, 1]);
+          const linkedRepId = isCorr && mantCorrReportSel ? mantCorrReportSel.value : '';
+          const linkedRepCode = linkedRepId ? (mantCorrReportSel.options[mantCorrReportSel.selectedIndex]?.dataset.code || '') : '';
           const orderRes = MotoData.addMaintenanceOrder({
             plate: placa,
             driver: v.driver || 'Conductor asignado',
             type: tipo,
             system: correctiveSystem,
+            reportId: linkedRepId,
+            reportCode: linkedRepCode,
             serviceName: serviceName,
             partsUsed: partsSummary,
             desc: desc,
@@ -7250,6 +7658,18 @@
           if (!orderRes || !orderRes.success) {
             alert('⚠️ ' + (orderRes?.message || 'No se pudo registrar la orden de mantenimiento.'));
             return;
+          }
+
+          let followUpMsg = '';
+          if (linkedRepId && MotoData.linkOrderToReport) {
+            const solvedIds = Array.from(document.querySelectorAll('.mant-solve-rep-item:checked')).map(cb => cb.value);
+            const closeRep = Boolean(mantCloseReportChk && mantCloseReportChk.checked);
+            const linkRes = MotoData.linkOrderToReport(linkedRepId, orderRes.id, solvedIds, closeRep);
+            if (linkRes && linkRes.followUpReport) {
+              followUpMsg = `\n📋 Reporte ${linkedRepCode} cerrado; se generó la orden pendiente ${linkRes.followUpReport.code} con ${linkRes.pendingCount} novedad(es) restante(s).`;
+            } else if (closeRep && linkRes && linkRes.success) {
+              followUpMsg = `\n✅ Reporte ${linkedRepCode} cerrado al 100%.`;
+            }
           }
 
           orderParts.forEach(p => {
@@ -7289,7 +7709,7 @@
           syncFormMantStatusVisibility();
           orderParts = [];
           renderOrderParts();
-          alert(`¡Orden de mantenimiento para ${placa} (${serviceName}) guardada exitosamente!${partsTotal > 0 ? '\n(Los repuestos se descontaron del inventario sin duplicar el cobro en caja.)' : ''}`);
+          alert(`¡Orden de mantenimiento para ${placa} (${serviceName}) guardada exitosamente!${partsTotal > 0 ? '\n(Los repuestos se descontaron del inventario sin duplicar el cobro en caja.)' : ''}${followUpMsg}`);
           navigateTo('mantenimientos');
           if (typeof renderMaintenanceTable === 'function') renderMaintenanceTable();
         } catch (err) {

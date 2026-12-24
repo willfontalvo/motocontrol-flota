@@ -13,6 +13,7 @@ const DEFAULT_INITIAL_DATA = {
   accounts: [],
   spareParts: [],
   partUsages: [],
+  equipmentReports: [],
   auditLogs: [],
   maintenanceTypes: [
     {
@@ -106,6 +107,7 @@ window.MotoData = {
     if (!Array.isArray(this.data.accounts)) this.data.accounts = [];
     if (!Array.isArray(this.data.spareParts)) this.data.spareParts = [];
     if (!Array.isArray(this.data.partUsages)) this.data.partUsages = [];
+    if (!Array.isArray(this.data.equipmentReports)) this.data.equipmentReports = [];
     if (!Array.isArray(this.data.auditLogs)) this.data.auditLogs = [];
     if (!Array.isArray(this.data.maintenanceTypes) || this.data.maintenanceTypes.length === 0) {
       this.data.maintenanceTypes = JSON.parse(JSON.stringify(DEFAULT_INITIAL_DATA.maintenanceTypes));
@@ -1798,6 +1800,165 @@ window.MotoData = {
     this.logAudit('Creación', 'Inventario', `Descontó ${qty} und. de ${partName} para ${record.plate}`, true);
     this.persist();
     return { success: true, record };
+  },
+
+  getEquipmentReports() {
+    const data = this.getCleanData();
+    return data.equipmentReports || [];
+  },
+
+  _nextReportCode(reports) {
+    const maxNum = (reports || []).reduce((m, r) => {
+      const match = String(r.code || '').match(/^RPT-(\d+)$/i);
+      return match ? Math.max(m, Number(match[1])) : m;
+    }, 0);
+    return 'RPT-' + String(maxNum + 1).padStart(4, '0');
+  },
+
+  addEquipmentReport({ plate, driver, date, items, parentReportCode = '', notes = '' }) {
+    const chk = this.canDo('create');
+    if (!chk.ok) return { success: false, message: chk.message };
+    const data = this.getCleanData();
+    const actor = this.getActor();
+    const cleanPlate = String(plate || '').trim().toUpperCase();
+    if (!cleanPlate) return { success: false, message: 'Selecciona el motocarro para el reporte.' };
+    const validItems = (Array.isArray(items) ? items : [])
+      .map((it, idx) => ({
+        id: it.id || ('nov-' + Date.now() + '-' + idx + '-' + Math.floor(Math.random() * 1000)),
+        text: String(it.text || '').trim(),
+        severity: it.severity === 'critical' ? 'critical' : 'normal',
+        solved: Boolean(it.solved),
+        solvedAt: it.solved ? (it.solvedAt || this.getNowLocalTimestamp()) : '',
+        solvedByOrderId: it.solvedByOrderId || ''
+      }))
+      .filter(it => it.text.length > 0);
+    if (validItems.length === 0) {
+      return { success: false, message: 'Agrega al menos una novedad al reporte.' };
+    }
+    const v = data.vehicles.find(veh => String(veh.plate || '').toUpperCase() === cleanPlate) || {};
+    const code = this._nextReportCode(data.equipmentReports);
+    const report = {
+      id: 'rpt-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
+      code,
+      plate: cleanPlate,
+      driver: driver || v.driver || 'Sin conductor',
+      date: date || this.getTodayLocalISO(),
+      notes: String(notes || '').trim(),
+      parentReportCode: String(parentReportCode || '').trim(),
+      linkedOrderIds: [],
+      status: validItems.every(it => it.solved) ? 'closed' : 'open',
+      items: validItems,
+      createdBy: actor.name,
+      createdAt: this.getNowLocalTimestamp()
+    };
+    data.equipmentReports.unshift(report);
+    this.logAudit('Creación', 'Reportes', `Creó reporte ${code} para ${cleanPlate} (${validItems.length} novedad(es))`, true);
+    this.persist();
+    return { success: true, report };
+  },
+
+  toggleReportItemSolved(reportId, itemId) {
+    const chk = this.canDo('edit');
+    if (!chk.ok) return { success: false, message: chk.message };
+    const data = this.getCleanData();
+    const report = (data.equipmentReports || []).find(r => r.id === reportId);
+    if (!report) return { success: false, message: 'Reporte no encontrado.' };
+    const item = (report.items || []).find(it => it.id === itemId);
+    if (!item) return { success: false, message: 'Novedad no encontrada.' };
+    item.solved = !item.solved;
+    item.solvedAt = item.solved ? this.getNowLocalTimestamp() : '';
+    const allSolved = report.items.length > 0 && report.items.every(it => it.solved);
+    if (allSolved && report.status === 'open') {
+      report.status = 'in_progress';
+    } else if (!allSolved && report.status === 'closed') {
+      report.status = 'open';
+    }
+    this.logAudit('Edición', 'Reportes', `Marcó novedad "${item.text}" en ${report.code} como ${item.solved ? 'Solucionada' : 'Pendiente'}`, true);
+    this.persist();
+    return { success: true, report, item };
+  },
+
+  linkOrderToReport(reportId, orderId, solvedItemIds = [], closeIfRequested = false) {
+    const data = this.getCleanData();
+    const report = (data.equipmentReports || []).find(r => r.id === reportId || r.code === reportId);
+    if (!report) return { success: false, message: 'Reporte no encontrado.' };
+    if (!Array.isArray(report.linkedOrderIds)) report.linkedOrderIds = [];
+    if (orderId && !report.linkedOrderIds.includes(orderId)) {
+      report.linkedOrderIds.push(orderId);
+    }
+    const idSet = new Set(Array.isArray(solvedItemIds) ? solvedItemIds : []);
+    (report.items || []).forEach(it => {
+      if (idSet.has(it.id)) {
+        it.solved = true;
+        it.solvedAt = this.getNowLocalTimestamp();
+        if (orderId) it.solvedByOrderId = orderId;
+      }
+    });
+    if (report.status === 'open') report.status = 'in_progress';
+    if (closeIfRequested) {
+      return this.closeEquipmentReport(report.id, { createPendingFollowUp: true });
+    }
+    this.persist();
+    return { success: true, report };
+  },
+
+  closeEquipmentReport(reportId, { createPendingFollowUp = true } = {}) {
+    const chk = this.canDo('edit');
+    if (!chk.ok) return { success: false, message: chk.message };
+    const data = this.getCleanData();
+    const actor = this.getActor();
+    const report = (data.equipmentReports || []).find(r => r.id === reportId);
+    if (!report) return { success: false, message: 'Reporte no encontrado.' };
+
+    const pendingItems = (report.items || []).filter(it => !it.solved);
+    report.status = 'closed';
+    report.closedAt = this.getNowLocalTimestamp();
+    report.closedBy = actor.name;
+
+    let followUpReport = null;
+    if (pendingItems.length > 0 && createPendingFollowUp) {
+      const nextCode = this._nextReportCode(data.equipmentReports);
+      followUpReport = {
+        id: 'rpt-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
+        code: nextCode,
+        plate: report.plate,
+        driver: report.driver,
+        date: this.getTodayLocalISO(),
+        notes: `Generado automáticamente por pendientes al cerrar ${report.code}`,
+        parentReportCode: report.code,
+        linkedOrderIds: [],
+        status: 'open',
+        items: pendingItems.map((it, idx) => ({
+          id: 'nov-' + Date.now() + '-' + idx + '-' + Math.floor(Math.random() * 1000),
+          text: it.text,
+          severity: it.severity,
+          solved: false,
+          solvedAt: '',
+          solvedByOrderId: ''
+        })),
+        createdBy: actor.name,
+        createdAt: this.getNowLocalTimestamp()
+      };
+      report.followUpReportCode = nextCode;
+      data.equipmentReports.unshift(followUpReport);
+    }
+
+    this.logAudit('Edición', 'Reportes', `Cerró orden de reporte ${report.code}${followUpReport ? ` y generó orden pendiente ${followUpReport.code} (${pendingItems.length} pendiente(s))` : ' (100% solucionado)'}`, true);
+    this.persist();
+    return { success: true, report, followUpReport, pendingCount: pendingItems.length };
+  },
+
+  deleteEquipmentReport(reportId) {
+    const chk = this.canDo('delete');
+    if (!chk.ok) return { success: false, message: chk.message };
+    const data = this.getCleanData();
+    const target = (data.equipmentReports || []).find(r => r.id === reportId);
+    const prevLen = (data.equipmentReports || []).length;
+    data.equipmentReports = (data.equipmentReports || []).filter(r => r.id !== reportId);
+    if (data.equipmentReports.length === prevLen) return { success: false, message: 'Reporte no encontrado.' };
+    this.logAudit('Eliminación', 'Reportes', `Eliminó reporte ${target ? target.code : reportId}`, true);
+    this.persist();
+    return { success: true };
   },
 
   getVehicles() {
