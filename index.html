@@ -681,12 +681,12 @@
 <button class="preset-btn px-2.5 py-1 rounded font-label text-label-sm bg-light-surface-container-low text-light-on-surface-variant hover:bg-light-surface-container transition-colors" data-preset="prev" type="button">Mes anterior</button>
 </div>
 </div>
-<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-gutter-sm items-end">
+<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-gutter-sm items-end">
 <!-- Filtro Cuenta Bancaria -->
 <div class="flex flex-col gap-1">
 <label class="font-label text-label-xs text-light-on-surface-variant font-semibold flex items-center gap-1" for="dashboard-filter-account">
 <i class="ti ti-building-bank text-[15px] text-light-primary"></i>
-<span>Cuenta Bancaria (Ingresos y Egresos)</span>
+<span>Cuenta Bancaria</span>
 </label>
 <select class="w-full px-3 py-2 rounded border border-light-outline-variant bg-light-surface-container-low font-body text-body-sm text-light-on-surface focus:border-light-primary focus:ring-light-primary" id="dashboard-filter-account">
 <option value="all">Todas las cuentas</option>
@@ -700,6 +700,16 @@
 </label>
 <select class="w-full px-3 py-2 rounded border border-light-outline-variant bg-light-surface-container-low font-body text-body-sm text-light-on-surface focus:border-light-primary focus:ring-light-primary" id="dashboard-filter-driver">
 <option value="all">Todos los conductores</option>
+</select>
+</div>
+<!-- Filtro Equipo (Motocarro) -->
+<div class="flex flex-col gap-1">
+<label class="font-label text-label-xs text-light-on-surface-variant font-semibold flex items-center gap-1" for="dashboard-filter-plate">
+<i class="ti ti-motorbike text-[15px] text-light-primary"></i>
+<span>Equipo (Motocarro)</span>
+</label>
+<select class="w-full px-3 py-2 rounded border border-light-outline-variant bg-light-surface-container-low font-body text-body-sm text-light-on-surface focus:border-light-primary focus:ring-light-primary" id="dashboard-filter-plate">
+<option value="all">Todos los equipos</option>
 </select>
 </div>
 <!-- Rango Fechas: Desde -->

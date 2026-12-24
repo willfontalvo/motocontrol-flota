@@ -2367,6 +2367,7 @@
     const toInput = document.getElementById('date-to');
     const filterAccount = document.getElementById('dashboard-filter-account');
     const filterDriver = document.getElementById('dashboard-filter-driver');
+    const filterPlate = document.getElementById('dashboard-filter-plate');
     const resetFiltersBtn = document.getElementById('btn-dashboard-reset-filters');
     const activeBadge = document.getElementById('dashboard-active-filter-badge');
     const activeBadgeText = document.getElementById('dashboard-active-filter-text');
@@ -2377,18 +2378,70 @@
     const docTableBody = document.getElementById('doc-table-body');
 
     function populateDashboardDrivers() {
-      if (!filterDriver) return;
-      const cur = filterDriver.value;
-      filterDriver.innerHTML = '<option value="all">Todos los conductores</option>';
-      const drivers = MotoData.getDrivers ? MotoData.getDrivers() : [];
-      drivers.forEach(d => {
-        const opt = document.createElement('option');
-        opt.value = d;
-        opt.textContent = d;
-        filterDriver.appendChild(opt);
-      });
-      const exists = Array.from(filterDriver.options).some(o => o.value === cur);
-      filterDriver.value = exists ? cur : 'all';
+      if (filterDriver) {
+        const cur = filterDriver.value;
+        filterDriver.innerHTML = '<option value="all">Todos los conductores</option>';
+        const drivers = MotoData.getDrivers ? MotoData.getDrivers() : [];
+        drivers.forEach(d => {
+          const opt = document.createElement('option');
+          opt.value = d;
+          opt.textContent = d;
+          filterDriver.appendChild(opt);
+        });
+        const exists = Array.from(filterDriver.options).some(o => o.value === cur);
+        filterDriver.value = exists ? cur : 'all';
+      }
+      if (filterPlate) {
+        const curP = filterPlate.value;
+        filterPlate.innerHTML = '<option value="all">Todos los equipos</option>';
+        const vehs = (MotoData.getVehicles ? MotoData.getVehicles() : []).filter(v => v.status !== 'sold');
+        vehs.forEach(v => {
+          const opt = document.createElement('option');
+          opt.value = v.plate;
+          opt.textContent = `${v.plate}${v.driver && v.driver !== 'Sin conductor' ? ' · ' + v.driver : ''}`;
+          filterPlate.appendChild(opt);
+        });
+        const existsP = Array.from(filterPlate.options).some(o => o.value === curP);
+        filterPlate.value = existsP ? curP : 'all';
+      }
+    }
+
+    function computeCycleProgress(startDateStr, endDateStr, fallbackDays = 30) {
+      if (!endDateStr || endDateStr === 'Vigente') {
+        return { pct: 0, daysLeft: fallbackDays, band: 'green', label: 'Vigente' };
+      }
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const end = new Date(endDateStr + 'T00:00:00');
+      if (isNaN(end.getTime())) {
+        return { pct: 0, daysLeft: fallbackDays, band: 'green', label: 'Vigente' };
+      }
+      const msDay = 1000 * 60 * 60 * 24;
+      const daysLeft = Math.round((end.getTime() - today.getTime()) / msDay);
+      let totalDays = Number(fallbackDays || 30);
+      if (startDateStr) {
+        const start = new Date(startDateStr + 'T00:00:00');
+        if (!isNaN(start.getTime())) {
+          const span = Math.round((end.getTime() - start.getTime()) / msDay);
+          if (span > 0) totalDays = span;
+        }
+      }
+      totalDays = Math.max(1, totalDays);
+      const pct = daysLeft <= 0
+        ? 100
+        : Math.max(0, Math.min(100, Math.round(((totalDays - daysLeft) / totalDays) * 100)));
+
+      // Regla de semáforo por ciclo: >=95% o vence hoy/vencido => ROJO; >70% y <95% => AMARILLO; <=70% => VERDE
+      let band = 'green';
+      if (daysLeft <= 0 || pct >= 95) band = 'red';
+      else if (pct > 70) band = 'yellow';
+
+      let label = 'Vigente';
+      if (daysLeft < 0) label = `Vencido (${Math.abs(daysLeft)}d)`;
+      else if (daysLeft === 0) label = 'Vence hoy';
+      else label = `${daysLeft}d (${pct}%)`;
+
+      return { pct, daysLeft, band, label };
     }
 
     function formatShortCOP(val) {
@@ -2536,8 +2589,9 @@
     function renderDashboardReportsWidget() {
       const widget = document.getElementById('dashboard-reports-widget');
       if (!widget) return;
+      const selPlate = filterPlate ? filterPlate.value : 'all';
       const reports = MotoData.getEquipmentReports ? MotoData.getEquipmentReports() : [];
-      const openReports = reports.filter(r => r.status !== 'closed');
+      const openReports = reports.filter(r => r.status !== 'closed' && (selPlate === 'all' || String(r.plate || '').toUpperCase() === selPlate.toUpperCase()));
       if (openReports.length === 0) {
         widget.innerHTML = `
           <div class="p-4 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center gap-3">
@@ -2625,10 +2679,13 @@
     });
 
     function renderDashboardMaintAndDocs() {
-      const docs = MotoData.getDocuments ? MotoData.getDocuments() : [];
-      const orders = MotoData.getMaintenanceOrders ? MotoData.getMaintenanceOrders() : [];
+      const selPlate = filterPlate ? filterPlate.value : 'all';
+      const docs = (MotoData.getDocuments ? MotoData.getDocuments() : [])
+        .filter(d => selPlate === 'all' || String(d.plate || '').toUpperCase() === selPlate.toUpperCase());
+      const orders = (MotoData.getMaintenanceOrders ? MotoData.getMaintenanceOrders() : [])
+        .filter(o => selPlate === 'all' || String(o.plate || '').toUpperCase() === selPlate.toUpperCase());
 
-      // 1. Vigencia Documental (Semicírculo + Tarjetas Priorizadas)
+      // 1. Vigencia Documental (Semicírculo + Tarjetas Priorizadas con semáforo <=70% verde, 70-95% amarillo, >=95% o vence hoy rojo)
       const docGaugeEl = document.getElementById('doc-gauge-container');
       const docCardsEl = document.getElementById('doc-watchlist-cards');
       const activeDocTab = document.querySelector('#view-dashboard .doc-tab[aria-selected="true"]');
@@ -2638,21 +2695,22 @@
         : docs.filter(d => String(d.type || '').toLowerCase().includes(activeDocFilter.toLowerCase()));
 
       const docsEval = filteredDocs.map(d => {
-        const computed = MotoData.computeDocumentStatus ? MotoData.computeDocumentStatus(d.expiry, d.reminderDays) : { status: d.status || 'valid', statusText: d.statusText || 'Vigente' };
-        const rank = computed.status === 'expired' ? 0 : (computed.status === 'expiring' ? 1 : 2);
-        return { ...d, computed, rank };
-      }).sort((a, b) => a.rank - b.rank || String(a.expiry || '').localeCompare(String(b.expiry || '')));
+        const cyc = computeCycleProgress(d.expedition || d.createdAt?.slice(0, 10) || '', d.expiry, 365);
+        const rank = cyc.band === 'red' ? 0 : (cyc.band === 'yellow' ? 1 : 2);
+        return { ...d, cyc, rank };
+      }).sort((a, b) => a.rank - b.rank || a.cyc.daysLeft - b.cyc.daysLeft);
 
-      const validDocCnt = docsEval.filter(d => d.computed.status !== 'expired').length;
-      const docPct = docsEval.length > 0 ? Math.round((validDocCnt / docsEval.length) * 100) : 100;
+      const okDocCnt = docsEval.filter(d => d.cyc.band !== 'red').length;
+      const docPct = docsEval.length > 0 ? Math.round((okDocCnt / docsEval.length) * 100) : 100;
       const docGaugeColor = docPct >= 80 ? '#0E9469' : (docPct >= 50 ? '#F59E0B' : '#E11D48');
-      const lowEssCount = (MotoData.getSpareParts ? MotoData.getSpareParts() : [])
-        .filter(p => p.essential !== false && Number(p.stock ?? p.qty ?? 0) <= Number(p.minStock ?? p.min ?? 2)).length;
+      const redDocCnt = docsEval.filter(d => d.cyc.band === 'red').length;
 
       if (docGaugeEl) {
         docGaugeEl.innerHTML = `
-          ${renderSemiGaugeSvg(docPct, `${validDocCnt}/${docsEval.length} vigentes`, docGaugeColor)}
-          ${lowEssCount > 0 ? `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[11px] font-label font-semibold">⚠️ ${lowEssCount} repuesto${lowEssCount === 1 ? '' : 's'} bajo stock</span>` : `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-label font-semibold">✅ Documentación monitoreada</span>`}
+          ${renderSemiGaugeSvg(docPct, `${okDocCnt}/${docsEval.length} al día`, docGaugeColor)}
+          ${redDocCnt > 0
+            ? `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-rose-50 text-rose-800 border border-rose-200 text-[11px] font-label font-semibold">🔴 ${redDocCnt} crítico${redDocCnt === 1 ? '' : 's'} (≥95% / vencido)</span>`
+            : `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-label font-semibold">✅ Documentación al día</span>`}
         `;
       }
       if (docCardsEl) {
@@ -2660,44 +2718,53 @@
           docCardsEl.innerHTML = `<p class="text-xs text-light-outline py-6 text-center">Sin documentos registrados en esta categoría.</p>`;
         } else {
           docCardsEl.innerHTML = docsEval.slice(0, 4).map(d => {
-            const isExp = d.computed.status === 'expired';
-            const isSoon = d.computed.status === 'expiring';
-            const rowCls = isExp ? 'bg-rose-50 border-rose-200' : (isSoon ? 'bg-amber-50 border-amber-200' : 'bg-light-surface-container-low border-light-outline-variant');
-            const pillCls = isExp ? 'bg-rose-100 text-rose-800' : (isSoon ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800');
+            const isRed = d.cyc.band === 'red';
+            const isYel = d.cyc.band === 'yellow';
+            const rowCls = isRed ? 'bg-rose-50 border-rose-200' : (isYel ? 'bg-amber-50 border-amber-200' : 'bg-light-surface-container-low border-light-outline-variant');
+            const pillCls = isRed ? 'bg-rose-100 text-rose-800' : (isYel ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800');
+            const barCls = isRed ? 'bg-rose-600' : (isYel ? 'bg-amber-500' : 'bg-emerald-600');
             return `
-              <div class="px-3 py-2 rounded-lg border ${rowCls} flex items-center justify-between gap-2">
-                <div class="min-w-0">
-                  <p class="font-mono text-xs font-bold text-light-on-surface">${escapeHtml(d.plate)}</p>
-                  <p class="text-[11px] text-light-on-surface-variant truncate">${escapeHtml(d.type)} · ${escapeHtml(d.expiry || '-')}</p>
+              <div class="px-3 py-2 rounded-lg border ${rowCls} flex flex-col gap-1">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="min-w-0">
+                    <span class="font-mono text-xs font-bold text-light-on-surface">${escapeHtml(d.plate)}</span>
+                    <span class="text-[11px] text-light-on-surface-variant ml-1 truncate">· ${escapeHtml(d.type)} (${escapeHtml(d.expiry || '-')})</span>
+                  </div>
+                  <span class="px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${pillCls}">${escapeHtml(d.cyc.label)}</span>
                 </div>
-                <span class="px-2 py-0.5 rounded-full text-[11px] font-bold shrink-0 ${pillCls}">${escapeHtml(d.computed.statusText)}</span>
+                <div class="w-full h-1.5 rounded-full bg-white/80 overflow-hidden">
+                  <div class="h-full rounded-full ${barCls}" style="width: ${Math.max(4, d.cyc.pct)}%"></div>
+                </div>
               </div>
             `;
           }).join('');
         }
       }
 
-      // 2. Salud de Mantenimientos Preventivos (Semicírculo + Barras de Vida Útil)
+      // 2. Salud de Mantenimientos Preventivos (Semicírculo + Barras con semáforo <=70% verde, 70-95% amarillo, >=95% o vence hoy rojo)
       const maintGaugeEl = document.getElementById('maint-gauge-container');
       const maintCardsEl = document.getElementById('maint-preventive-cards');
+      const mTypes = MotoData.getMaintenanceTypes ? MotoData.getMaintenanceTypes() : [];
       const prevOrders = orders.filter(o => !String(o.type || '').toLowerCase().includes('correctivo'));
       const prevEval = prevOrders.map(o => {
-        const st = computeMaintenanceStatus(o);
-        const rank = st.code === 'overdue' ? 0 : (st.code === 'soon' ? 1 : 2);
-        return { ...o, st, rank };
-      }).sort((a, b) => a.rank - b.rank || String(a.nextDate || '').localeCompare(String(b.nextDate || '')));
+        const mt = mTypes.find(t => String(t.name || '').toLowerCase() === String(o.serviceName || o.desc || '').toLowerCase());
+        const fallbackDays = mt && Number(mt.frequencyDays) > 0 ? Number(mt.frequencyDays) : 30;
+        const cyc = computeCycleProgress(o.date || '', o.nextDate || o.date || '', fallbackDays);
+        const rank = cyc.band === 'red' ? 0 : (cyc.band === 'yellow' ? 1 : 2);
+        return { ...o, cyc, rank };
+      }).sort((a, b) => a.rank - b.rank || a.cyc.daysLeft - b.cyc.daysLeft);
 
-      const okPrevCnt = prevEval.filter(o => o.st.code !== 'overdue').length;
+      const okPrevCnt = prevEval.filter(o => o.cyc.band !== 'red').length;
       const prevPct = prevEval.length > 0 ? Math.round((okPrevCnt / prevEval.length) * 100) : 100;
       const prevGaugeColor = prevPct >= 80 ? '#0E9469' : (prevPct >= 50 ? '#F59E0B' : '#E11D48');
 
       if (maintGaugeEl) {
-        const overdueCnt = prevEval.filter(o => o.st.code === 'overdue').length;
-        const soonCnt = prevEval.filter(o => o.st.code === 'soon').length;
+        const redCnt = prevEval.filter(o => o.cyc.band === 'red').length;
+        const yelCnt = prevEval.filter(o => o.cyc.band === 'yellow').length;
         maintGaugeEl.innerHTML = `
           ${renderSemiGaugeSvg(prevPct, `${okPrevCnt}/${prevEval.length} al día`, prevGaugeColor)}
-          <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-label font-semibold ${overdueCnt > 0 ? 'bg-rose-50 text-rose-800 border border-rose-200' : (soonCnt > 0 ? 'bg-amber-50 text-amber-800 border border-amber-200' : 'bg-emerald-50 text-emerald-800 border border-emerald-200')}">
-            ${overdueCnt > 0 ? `🔴 ${overdueCnt} vencido${overdueCnt === 1 ? '' : 's'}` : (soonCnt > 0 ? `🟡 ${soonCnt} próximo${soonCnt === 1 ? '' : 's'}` : '✅ Todos los ciclos al día')}
+          <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-label font-semibold ${redCnt > 0 ? 'bg-rose-50 text-rose-800 border border-rose-200' : (yelCnt > 0 ? 'bg-amber-50 text-amber-800 border border-amber-200' : 'bg-emerald-50 text-emerald-800 border border-emerald-200')}">
+            ${redCnt > 0 ? `🔴 ${redCnt} urgente${redCnt === 1 ? '' : 's'} (≥95% / hoy)` : (yelCnt > 0 ? `🟡 ${yelCnt} en alerta (70-95%)` : '✅ Todos los ciclos ≤70%')}
           </span>
         `;
       }
@@ -2706,11 +2773,11 @@
           maintCardsEl.innerHTML = `<p class="text-xs text-light-outline py-6 text-center">No hay mantenimientos preventivos programados.</p>`;
         } else {
           maintCardsEl.innerHTML = prevEval.slice(0, 4).map(o => {
-            const isOver = o.st.code === 'overdue';
-            const isSoon = o.st.code === 'soon';
-            const barCls = isOver ? 'bg-rose-600' : (isSoon ? 'bg-amber-500' : 'bg-emerald-600');
-            const barW = isOver ? 100 : (isSoon ? 72 : 35);
-            const rowCls = isOver ? 'bg-rose-50/70 border-rose-200' : (isSoon ? 'bg-amber-50/60 border-amber-200' : 'bg-light-surface-container-low border-light-outline-variant');
+            const isRed = o.cyc.band === 'red';
+            const isYel = o.cyc.band === 'yellow';
+            const barCls = isRed ? 'bg-rose-600' : (isYel ? 'bg-amber-500' : 'bg-emerald-600');
+            const pillCls = isRed ? 'bg-rose-100 text-rose-800' : (isYel ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800');
+            const rowCls = isRed ? 'bg-rose-50/80 border-rose-200' : (isYel ? 'bg-amber-50/70 border-amber-200' : 'bg-light-surface-container-low border-light-outline-variant');
             return `
               <div class="px-3 py-2 rounded-lg border ${rowCls} flex flex-col gap-1">
                 <div class="flex items-center justify-between gap-2">
@@ -2718,10 +2785,10 @@
                     <span class="font-mono text-xs font-bold text-light-on-surface">${escapeHtml(o.plate)}</span>
                     <span class="text-xs text-light-on-surface-variant ml-1 truncate">· ${escapeHtml(o.serviceName || o.desc || 'Preventivo')}</span>
                   </div>
-                  <span class="px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${o.st.badgeClass}">${escapeHtml(o.st.label)}</span>
+                  <span class="px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${pillCls}">${escapeHtml(o.cyc.label)}</span>
                 </div>
                 <div class="w-full h-1.5 rounded-full bg-white/80 overflow-hidden">
-                  <div class="h-full rounded-full ${barCls}" style="width: ${barW}%"></div>
+                  <div class="h-full rounded-full ${barCls}" style="width: ${Math.max(4, o.cyc.pct)}%"></div>
                 </div>
               </div>
             `;
@@ -3037,9 +3104,10 @@
       const profBadge = document.getElementById('profitability-margin-badge');
       if (profEl) {
         const vehMap = {};
-        (vehicles || []).forEach(v => { vehMap[String(v.plate || '').toUpperCase()] = v; });
+        (MotoData.getVehicles ? MotoData.getVehicles() : []).forEach(v => { vehMap[String(v.plate || '').toUpperCase()] = v; });
         const incByUnit = {};
         const expByUnit = {};
+        const partsByUnit = {};
         matchedTxs.forEach(t => {
           const isTransf = MotoData.isTransferTx ? MotoData.isTransferTx(t) : (t.type === 'transfer' || t.category === 'Transferencia');
           if (isTransf || t.category === 'Apertura de cuenta') return;
@@ -3048,14 +3116,16 @@
           if (t.type === 'income') incByUnit[pKey] = (incByUnit[pKey] || 0) + Number(t.amount || 0);
           else if (t.type === 'expense') expByUnit[pKey] = (expByUnit[pKey] || 0) + Number(t.amount || 0);
         });
-        // Sumar repuestos consumidos por unidad
+        // Sumar repuestos consumidos por unidad (respetando filtros de fecha, conductor y equipo)
         const usages = MotoData.getPartUsages ? MotoData.getPartUsages() : [];
         const dFrom = fromInput ? fromInput.value : '';
         const dTo = toInput ? toInput.value : '';
         const drvFilter = filterDriver ? filterDriver.value : 'all';
+        const plateFilterVal = filterPlate ? filterPlate.value : 'all';
         usages.forEach(u => {
           const pKey = String(u.plate || '').trim().toUpperCase();
           if (!pKey || pKey === 'GENERAL' || pKey === 'GENERAL FLOTA') return;
+          if (plateFilterVal !== 'all' && pKey !== plateFilterVal.toUpperCase()) return;
           if ((dFrom || dTo) && !u.date) return;
           if (dFrom && u.date && u.date < dFrom) return;
           if (dTo && u.date && u.date > dTo) return;
@@ -3064,16 +3134,20 @@
             if (!veh || String(veh.driver || '').toLowerCase() !== drvFilter.toLowerCase()) return;
           }
           const partVal = Number(u.total !== undefined ? u.total : (Number(u.qty || 1) * Number(u.unitPrice || 0)));
-          if (Number.isFinite(partVal) && partVal > 0) expByUnit[pKey] = (expByUnit[pKey] || 0) + partVal;
+          if (Number.isFinite(partVal) && partVal > 0) {
+            expByUnit[pKey] = (expByUnit[pKey] || 0) + partVal;
+            partsByUnit[pKey] = (partsByUnit[pKey] || 0) + partVal;
+          }
         });
 
         const allPlates = [...new Set([...Object.keys(incByUnit), ...Object.keys(expByUnit)])];
         const rows = allPlates.map(p => {
           const inc = incByUnit[p] || 0;
           const exp = expByUnit[p] || 0;
+          const rep = partsByUnit[p] || 0;
           const net = inc - exp;
           const margin = inc > 0 ? Math.round((net / inc) * 100) : (exp > 0 ? -100 : 0);
-          return { plate: p, inc, exp, net, margin };
+          return { plate: p, inc, exp, rep, net, margin };
         }).sort((a, b) => b.net - a.net).slice(0, 6);
 
         const sumInc = rows.reduce((s, r) => s + r.inc, 0);
@@ -3087,29 +3161,33 @@
         if (rows.length === 0) {
           profEl.innerHTML = `<p class="text-xs text-light-outline py-6 text-center">Sin movimientos asociados a motocarros en este período.</p>`;
         } else {
-          const maxAbs = Math.max(1, ...rows.map(r => Math.abs(r.net)));
+          const maxAbs = Math.max(1, ...rows.map(r => Math.max(Math.abs(r.net), r.inc, r.exp)));
           profEl.innerHTML = rows.map(r => {
-            const pctW = Math.max(6, Math.round((Math.abs(r.net) / maxAbs) * 100));
+            const pctInc = r.inc > 0 ? Math.max(4, Math.round((r.inc / maxAbs) * 100)) : 0;
+            const pctExp = r.exp > 0 ? Math.max(4, Math.round((r.exp / maxAbs) * 100)) : 0;
             const isPos = r.net >= 0;
             return `
               <div class="grid grid-cols-12 items-center gap-2 text-xs">
-                <div class="col-span-3 font-mono font-bold text-light-on-surface truncate" title="Ingresos: $${r.inc.toLocaleString('es-CO')} | Gastos+Repuestos: $${r.exp.toLocaleString('es-CO')}">${escapeHtml(r.plate)}</div>
+                <div class="col-span-3 min-w-0">
+                  <p class="font-mono font-bold text-light-on-surface truncate">${escapeHtml(r.plate)}</p>
+                  <p class="text-[10px] font-mono text-light-outline truncate">${r.rep > 0 ? `Rep: ${formatShortCOP(r.rep)}` : 'Sin rep.'}</p>
+                </div>
                 <div class="col-span-7 flex flex-col gap-0.5">
                   <div class="flex items-center justify-between text-[10px] font-mono">
-                    <span class="${!isPos ? 'text-rose-700 font-bold' : 'text-transparent'}">${!isPos ? formatShortCOP(r.net) : '.'}</span>
-                    <span class="${isPos ? 'text-emerald-700 font-bold' : 'text-transparent'}">${isPos ? '+' + formatShortCOP(r.net) : '.'}</span>
+                    <span class="text-rose-700 font-semibold">${r.exp > 0 ? `-${formatShortCOP(r.exp)}` : '$0'}</span>
+                    <span class="text-emerald-700 font-semibold">${r.inc > 0 ? `+${formatShortCOP(r.inc)}` : '$0'}</span>
                   </div>
                   <div class="grid grid-cols-2 items-center h-2.5 bg-light-surface-container rounded-full overflow-hidden">
-                    <div class="flex justify-end h-full border-r border-slate-300">
-                      ${!isPos ? `<div class="h-full bg-rose-500 rounded-l-full" style="width:${pctW}%"></div>` : ''}
+                    <div class="flex justify-end h-full border-r border-slate-300" title="Gastos + Repuestos: $${r.exp.toLocaleString('es-CO')}">
+                      ${pctExp > 0 ? `<div class="h-full bg-rose-500 rounded-l-full" style="width:${pctExp}%"></div>` : ''}
                     </div>
-                    <div class="flex justify-start h-full">
-                      ${isPos ? `<div class="h-full bg-emerald-600 rounded-r-full" style="width:${pctW}%"></div>` : ''}
+                    <div class="flex justify-start h-full" title="Ingresos: $${r.inc.toLocaleString('es-CO')}">
+                      ${pctInc > 0 ? `<div class="h-full bg-emerald-600 rounded-r-full" style="width:${pctInc}%"></div>` : ''}
                     </div>
                   </div>
                 </div>
                 <div class="col-span-2 text-right">
-                  <span class="inline-block px-1.5 py-0.5 rounded text-[11px] font-mono font-bold ${isPos ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}">${r.margin >= 0 ? '+' : ''}${r.margin}%</span>
+                  <span class="inline-block px-1.5 py-0.5 rounded text-[11px] font-mono font-bold ${isPos ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}" title="Neto: ${r.net >= 0 ? '+' : ''}$${r.net.toLocaleString('es-CO')}">${r.net >= 0 ? '+' : ''}${formatShortCOP(r.net)}</span>
                 </div>
               </div>
             `;
@@ -3121,11 +3199,17 @@
     function applyDashboardFilters() {
       const acct = filterAccount ? filterAccount.value : 'all';
       const drv = filterDriver ? filterDriver.value : 'all';
+      const plateF = filterPlate ? filterPlate.value : 'all';
       const dFrom = fromInput ? fromInput.value : '';
       const dTo = toInput ? toInput.value : '';
 
       const txs = MotoData.getTransactions ? MotoData.getTransactions() : [];
-      const vehicles = MotoData.getVehicles ? MotoData.getVehicles().filter(v => v.status !== 'sold') : [];
+      const allVehicles = MotoData.getVehicles ? MotoData.getVehicles().filter(v => v.status !== 'sold') : [];
+      const vehicles = allVehicles.filter(v => {
+        if (plateF !== 'all' && String(v.plate || '').toUpperCase() !== plateF.toUpperCase()) return false;
+        if (drv !== 'all' && String(v.driver || '').toLowerCase() !== drv.toLowerCase()) return false;
+        return true;
+      });
 
       let incTotal = 0;
       let expTotal = 0;
@@ -3135,12 +3219,13 @@
       txs.forEach(t => {
         const okAcct = matchesAccountFilter(t, acct);
         const okDrv = drv === 'all' || (t.driver && t.driver.toLowerCase() === drv.toLowerCase());
+        const okPlate = plateF === 'all' || (t.plate && String(t.plate).trim().toUpperCase() === plateF.toUpperCase());
         let okDate = true;
         if ((dFrom || dTo) && !t.date) okDate = false;
         if (dFrom && t.date && t.date < dFrom) okDate = false;
         if (dTo && t.date && t.date > dTo) okDate = false;
 
-        if (okAcct && okDrv && okDate) {
+        if (okAcct && okDrv && okPlate && okDate) {
           matchedTxs.push(t);
           const isTransf = MotoData.isTransferTx ? MotoData.isTransferTx(t) : (t.type === 'transfer' || t.category === 'Transferencia');
           const isOpening = t.category === 'Apertura de cuenta';
@@ -3153,7 +3238,7 @@
       });
 
       const netBalance = incTotal - expTotal;
-      const hasSpecificFilter = acct !== 'all' || drv !== 'all' || Boolean(dFrom) || Boolean(dTo);
+      const hasSpecificFilter = acct !== 'all' || drv !== 'all' || plateF !== 'all' || Boolean(dFrom) || Boolean(dTo);
 
       // Period label
       const periodLbl = document.getElementById('chart-period-label');
@@ -3265,8 +3350,9 @@
           activeBadge.classList.add('flex');
           const acctText = acct !== 'all' ? `Cuenta: ${acct}` : 'Todas las cuentas';
           const drvText = drv !== 'all' ? `Conductor: ${drv}` : 'Todos los conductores';
+          const plateText = plateF !== 'all' ? ` · Equipo: ${plateF}` : '';
           const dateText = (dFrom || dTo) ? ` · Fechas: ${dFrom || '...'} a ${dTo || '...'}` : '';
-          if (activeBadgeText) activeBadgeText.textContent = `Filtro: ${acctText} · ${drvText}${dateText} (${matchCount} mov.)`;
+          if (activeBadgeText) activeBadgeText.textContent = `Filtro: ${acctText} · ${drvText}${plateText}${dateText} (${matchCount} mov.)`;
           if (activeBadgeStats) activeBadgeStats.textContent = `Ingresos: $${incTotal.toLocaleString('es-CO')} | Gastos: $${expTotal.toLocaleString('es-CO')} | Neto: $${netBalance.toLocaleString('es-CO')}`;
         }
       } else {
@@ -3283,6 +3369,7 @@
 
     if (filterAccount) filterAccount.addEventListener('change', applyDashboardFilters);
     if (filterDriver) filterDriver.addEventListener('change', applyDashboardFilters);
+    if (filterPlate) filterPlate.addEventListener('change', applyDashboardFilters);
     if (fromInput) fromInput.addEventListener('change', applyDashboardFilters);
     if (toInput) toInput.addEventListener('change', applyDashboardFilters);
 
@@ -3290,6 +3377,7 @@
       resetFiltersBtn.addEventListener('click', () => {
         if (filterAccount) filterAccount.value = 'all';
         if (filterDriver) filterDriver.value = 'all';
+        if (filterPlate) filterPlate.value = 'all';
         if (fromInput) fromInput.value = '';
         if (toInput) toInput.value = '';
         document.querySelectorAll('.preset-btn').forEach(b => {
