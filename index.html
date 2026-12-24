@@ -138,12 +138,18 @@
 
     .ti {
       display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      line-height: 1;
+      vertical-align: middle;
+      font-style: normal;
+      flex-shrink: 0;
     }
 
     /* Scroll horizontal contenido SOLO en celdas de Concepto / Detalle / Servicio para que toda la tabla quepa en pantalla */
     .mc-cell-scroll {
       display: block;
-      max-width: 220px;
+      max-width: 185px;
       overflow-x: auto;
       white-space: nowrap;
       scrollbar-width: thin;
@@ -152,25 +158,35 @@
     }
     @media (min-width: 1280px) {
       .mc-cell-scroll {
-        max-width: 265px;
+        max-width: 230px;
       }
     }
-    .mc-cell-scroll::-webkit-scrollbar {
+    .mc-cell-scroll-sm {
+      display: block;
+      max-width: 145px;
+      overflow-x: auto;
+      white-space: nowrap;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(14, 148, 105, 0.35) transparent;
+      padding-bottom: 2px;
+    }
+    @media (min-width: 1280px) {
+      .mc-cell-scroll-sm {
+        max-width: 175px;
+      }
+    }
+    .mc-cell-scroll::-webkit-scrollbar,
+    .mc-cell-scroll-sm::-webkit-scrollbar {
       height: 4px;
     }
-    .mc-cell-scroll::-webkit-scrollbar-thumb {
+    .mc-cell-scroll::-webkit-scrollbar-thumb,
+    .mc-cell-scroll-sm::-webkit-scrollbar-thumb {
       background: rgba(14, 148, 105, 0.35);
       border-radius: 9999px;
     }
-    .mc-cell-scroll::-webkit-scrollbar-track {
+    .mc-cell-scroll::-webkit-scrollbar-track,
+    .mc-cell-scroll-sm::-webkit-scrollbar-track {
       background: transparent;
-    }
-      align-items: center;
-      justify-content: center;
-      line-height: 1;
-      vertical-align: middle;
-      font-style: normal;
-      flex-shrink: 0;
     }
 
     /* Deep Forest Emerald Sidebar */
@@ -3773,11 +3789,34 @@ Volver al Inicio de Sesión
 <label class="font-label text-label-md text-light-on-surface" for="rep-notes">Observaciones generales (Opcional)</label>
 <input class="rounded border border-light-outline-variant bg-light-surface text-light-on-surface px-3 py-2 text-sm focus:border-light-primary" id="rep-notes" placeholder="Ej. Reportado por conductor al finalizar turno..." type="text"/>
 </div>
+<div class="p-3 rounded-md bg-light-surface-container-low border border-light-outline-variant flex flex-col gap-2">
+<div class="flex flex-wrap items-center justify-between gap-2">
+<label class="font-label text-label-sm font-bold text-light-on-surface flex items-center gap-1.5" for="rep-photos-input">
+<i class="ti ti-camera text-[16px] text-light-primary"></i>
+<span>Fotos de evidencia (máx. 4 · compresión automática)</span>
+</label>
+<span class="text-[11px] font-mono text-light-outline" id="rep-photos-size-info">0 / 4 fotos</span>
+</div>
+<input accept="image/*" capture="environment" class="block w-full text-xs text-light-on-surface-variant file:mr-3 file:py-1.5 file:px-3 file:rounded file:border-0 file:text-xs file:font-semibold file:bg-light-secondary-container file:text-light-on-secondary-container hover:file:bg-light-surface-variant cursor-pointer" id="rep-photos-input" multiple="" type="file"/>
+<div class="grid grid-cols-2 sm:grid-cols-4 gap-2 hidden" id="rep-photos-preview"></div>
+</div>
 <div class="flex items-center justify-end gap-gutter-sm pt-gutter-xs border-t border-light-outline-variant">
 <button class="px-gutter-md py-2 rounded border border-light-outline-variant font-label text-label-md text-light-on-surface hover:bg-light-surface-container-low" id="cancel-report-modal-btn" type="button">Cancelar</button>
 <button class="px-gutter-md py-2 rounded bg-light-primary text-light-on-primary font-label text-label-md hover:bg-light-primary-container shadow-sm" type="submit">Guardar Reporte</button>
 </div>
 </form>
+</div>
+</div>
+<!-- LIGHTBOX: Visor de Fotos de Reporte -->
+<div aria-modal="true" class="fixed inset-0 z-[60] bg-black/80 hidden items-center justify-center p-4" id="report-photos-lightbox" role="dialog">
+<div class="bg-light-surface-container-lowest rounded-lg max-w-3xl w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
+<header class="flex items-center justify-between px-4 py-3 border-b border-light-outline-variant">
+<h3 class="font-headline text-headline-sm text-light-on-surface font-bold" id="lightbox-title">Fotos del Reporte</h3>
+<button class="w-8 h-8 rounded inline-flex items-center justify-center text-light-on-surface-variant hover:bg-light-surface-container-low" id="close-lightbox-btn" type="button">
+<i class="ti ti-x text-[20px]"></i>
+</button>
+</header>
+<div class="p-4 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-3" id="lightbox-photos-grid"></div>
 </div>
 </div>
 <!-- MODAL 2: Nuevo Tipo de Mantenimiento / Servicio -->

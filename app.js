@@ -3562,7 +3562,7 @@
 
           tr.innerHTML = `
             <td class="px-gutter-md py-3.5">
-              <span class="mc-cell-scroll font-body text-body-md text-light-on-surface" title="${escapeHtml(t.concept)}">${escapeHtml(t.concept)}</span>
+              <span class="mc-cell-scroll-sm font-body text-body-md text-light-on-surface" title="${escapeHtml(t.concept)}">${escapeHtml(t.concept)}</span>
               ${t.createdBy ? `<span class="block font-body text-[11px] text-light-outline">Turno: ${escapeHtml(t.createdBy)}</span>` : ''}
             </td>
             <td class="px-gutter-md py-3.5"><span class="font-mono text-mono-md text-light-on-surface font-bold whitespace-nowrap">${escapeHtml(t.plate || 'General')}</span></td>
@@ -5311,6 +5311,11 @@
             </div>
             <div class="flex flex-wrap items-center gap-1.5">
               <span class="text-xs font-label font-semibold text-light-on-surface-variant mr-1">${solvedCnt}/${items.length} solucionadas</span>
+              ${Number(r.photoCount || 0) > 0 ? `
+                <button type="button" class="btn-view-report-photos inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-label font-bold bg-light-surface-container text-light-on-surface hover:bg-light-surface-variant transition" data-id="${escapeHtml(r.id)}" data-code="${escapeHtml(r.code)}" title="Ver fotos adjuntas">
+                  <i class="ti ti-photo text-[14px] text-light-primary"></i><span>Fotos (${Number(r.photoCount)})</span>
+                </button>
+              ` : ''}
               ${!isClosed ? `
                 <button type="button" class="btn-attend-report inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-label font-bold bg-light-secondary-container text-light-on-secondary-container hover:bg-light-surface-variant transition" data-id="${escapeHtml(r.id)}" data-plate="${escapeHtml(r.plate)}" title="Registrar mantenimiento correctivo asociado a este reporte">
                   <i class="ti ti-tool text-[14px]"></i><span>Atender Correctivo</span>
@@ -5417,6 +5422,10 @@
         });
       });
 
+      reportsListContainer.querySelectorAll('.btn-view-report-photos').forEach(btn => {
+        btn.addEventListener('click', () => openReportPhotosLightbox(btn.dataset.id, btn.dataset.code));
+      });
+
       reportsListContainer.querySelectorAll('.btn-delete-report').forEach(btn => {
         btn.addEventListener('click', async () => {
           if (await showMotoConfirm(`¿Seguro que deseas eliminar el reporte ${btn.dataset.code}?`, { title: 'Eliminar reporte' })) {
@@ -5443,10 +5452,134 @@
       });
     });
 
-    // Modal Nuevo Reporte de Novedades
+    // Modal Nuevo Reporte de Novedades + Compresión automática de fotos
     const reportModal = document.getElementById('equipment-report-modal');
     const reportForm = document.getElementById('equipment-report-form');
+    const repPhotosInput = document.getElementById('rep-photos-input');
+    const repPhotosPreview = document.getElementById('rep-photos-preview');
+    const repPhotosSizeInfo = document.getElementById('rep-photos-size-info');
     let draftReportItems = [];
+    let draftReportPhotos = [];
+
+    function compressReportPhotoFile(file, maxDim = 800, quality = 0.55) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('No se pudo leer la imagen.'));
+        reader.onload = () => {
+          const img = new Image();
+          img.onerror = () => reject(new Error('Formato de imagen no soportado.'));
+          img.onload = () => {
+            let w = img.width;
+            let h = img.height;
+            if (w > maxDim || h > maxDim) {
+              if (w >= h) {
+                h = Math.round((h * maxDim) / w);
+                w = maxDim;
+              } else {
+                w = Math.round((w * maxDim) / h);
+                h = maxDim;
+              }
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, w, h);
+            const dataUrl = canvas.toDataURL('image/jpeg', quality);
+            const sizeKb = Math.max(1, Math.round((dataUrl.length * 0.75) / 1024));
+            resolve({ dataUrl, name: file.name || 'evidencia.jpg', sizeKb });
+          };
+          img.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function renderDraftReportPhotos() {
+      if (!repPhotosPreview) return;
+      const totalKb = draftReportPhotos.reduce((s, p) => s + (p.sizeKb || 0), 0);
+      if (repPhotosSizeInfo) {
+        repPhotosSizeInfo.textContent = `${draftReportPhotos.length} / 4 fotos${totalKb > 0 ? ` (~${totalKb} KB)` : ''}`;
+      }
+      if (draftReportPhotos.length === 0) {
+        repPhotosPreview.classList.add('hidden');
+        repPhotosPreview.innerHTML = '';
+        return;
+      }
+      repPhotosPreview.classList.remove('hidden');
+      repPhotosPreview.innerHTML = draftReportPhotos.map((p, idx) => `
+        <div class="relative rounded overflow-hidden border border-light-outline-variant bg-black/5 aspect-square">
+          <img src="${p.dataUrl}" alt="${escapeHtml(p.name)}" class="w-full h-full object-cover"/>
+          <span class="absolute bottom-1 left-1 px-1.5 py-0.5 rounded bg-black/70 text-white text-[10px] font-mono">${p.sizeKb} KB</span>
+          <button type="button" class="btn-rm-draft-photo absolute top-1 right-1 w-5 h-5 rounded-full bg-red-600 text-white text-xs font-bold flex items-center justify-center shadow" data-idx="${idx}">✕</button>
+        </div>
+      `).join('');
+      repPhotosPreview.querySelectorAll('.btn-rm-draft-photo').forEach(b => {
+        b.addEventListener('click', () => {
+          draftReportPhotos.splice(Number(b.dataset.idx), 1);
+          renderDraftReportPhotos();
+        });
+      });
+    }
+
+    repPhotosInput?.addEventListener('change', async () => {
+      const files = Array.from(repPhotosInput.files || []);
+      if (files.length === 0) return;
+      const remaining = 4 - draftReportPhotos.length;
+      if (remaining <= 0) {
+        alert('Máximo 4 fotos por reporte para mantener la base rápida y liviana.');
+        repPhotosInput.value = '';
+        return;
+      }
+      for (const f of files.slice(0, remaining)) {
+        try {
+          const compressed = await compressReportPhotoFile(f, 800, 0.55);
+          draftReportPhotos.push(compressed);
+        } catch (err) {
+          console.warn('Error compressing photo:', err);
+        }
+      }
+      repPhotosInput.value = '';
+      renderDraftReportPhotos();
+    });
+
+    const lightboxModal = document.getElementById('report-photos-lightbox');
+    const lightboxGrid = document.getElementById('lightbox-photos-grid');
+    const lightboxTitle = document.getElementById('lightbox-title');
+    document.getElementById('close-lightbox-btn')?.addEventListener('click', () => {
+      lightboxModal?.classList.add('hidden');
+      lightboxModal?.classList.remove('flex');
+    });
+    lightboxModal?.addEventListener('click', (e) => {
+      if (e.target === lightboxModal) {
+        lightboxModal.classList.add('hidden');
+        lightboxModal.classList.remove('flex');
+      }
+    });
+
+    async function openReportPhotosLightbox(reportId, code) {
+      if (!lightboxModal || !lightboxGrid) return;
+      if (lightboxTitle) lightboxTitle.textContent = `Fotos de evidencia · ${code || ''}`;
+      lightboxGrid.innerHTML = '<p class="col-span-full text-center text-sm text-light-on-surface-variant py-8">Cargando fotos...</p>';
+      lightboxModal.classList.remove('hidden');
+      lightboxModal.classList.add('flex');
+      const photos = MotoData.getReportPhotos ? await MotoData.getReportPhotos(reportId) : [];
+      if (!photos || photos.length === 0) {
+        lightboxGrid.innerHTML = '<p class="col-span-full text-center text-sm text-light-outline py-8">No se encontraron fotos guardadas para este reporte.</p>';
+        return;
+      }
+      lightboxGrid.innerHTML = photos.map(p => `
+        <div class="flex flex-col gap-1 border border-light-outline-variant rounded overflow-hidden bg-light-surface">
+          <a href="${p.dataUrl}" target="_blank" rel="noopener noreferrer">
+            <img src="${p.dataUrl}" alt="${escapeHtml(p.name || 'Evidencia')}" class="w-full max-h-80 object-contain bg-black/5"/>
+          </a>
+          <div class="px-2.5 py-1.5 flex items-center justify-between text-[11px] text-light-outline">
+            <span class="truncate">${escapeHtml(p.name || 'foto.jpg')}</span>
+            <span class="font-mono shrink-0">${p.sizeKb || 0} KB</span>
+          </div>
+        </div>
+      `).join('');
+    }
 
     function renderDraftReportItems() {
       const box = document.getElementById('rep-draft-items-list');
@@ -5478,7 +5611,9 @@
         const dInp = document.getElementById('rep-date');
         if (dInp && !dInp.value) dInp.value = getTodayISO();
         draftReportItems = [];
+        draftReportPhotos = [];
         renderDraftReportItems();
+        renderDraftReportPhotos();
       }
     }
 
@@ -5502,7 +5637,7 @@
     });
 
     if (reportForm) {
-      reportForm.addEventListener('submit', (e) => {
+      reportForm.addEventListener('submit', async (e) => {
         e.preventDefault();
         const plate = document.getElementById('rep-plate')?.value || '';
         const date = document.getElementById('rep-date')?.value || getTodayISO();
@@ -5520,16 +5655,26 @@
           alert('Agrega al menos una novedad al reporte.');
           return;
         }
-        const res = MotoData.addEquipmentReport({ plate, date, items: draftReportItems, notes });
+        const res = MotoData.addEquipmentReport({
+          plate,
+          date,
+          items: draftReportItems,
+          notes,
+          photoCount: draftReportPhotos.length
+        });
         if (!res || !res.success) {
           alert('⚠️ ' + (res?.message || 'No se pudo guardar el reporte.'));
           return;
         }
+        if (draftReportPhotos.length > 0 && MotoData.saveReportPhotos) {
+          await MotoData.saveReportPhotos(res.report.id, draftReportPhotos);
+        }
         reportForm.reset();
         draftReportItems = [];
+        draftReportPhotos = [];
         toggleReportModal(false);
         renderReportsTab();
-        alert(`✅ Reporte ${res.report.code} creado para ${plate} con ${res.report.items.length} novedad(es).`);
+        alert(`✅ Reporte ${res.report.code} creado para ${plate} con ${res.report.items.length} novedad(es)${res.report.photoCount > 0 ? ` y ${res.report.photoCount} foto(s) comprimida(s)` : ''}.`);
       });
     }
 

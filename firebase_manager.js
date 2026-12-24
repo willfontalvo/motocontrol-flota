@@ -1815,7 +1815,78 @@ window.MotoData = {
     return 'RPT-' + String(maxNum + 1).padStart(4, '0');
   },
 
-  addEquipmentReport({ plate, driver, date, items, parentReportCode = '', notes = '' }) {
+  _getReportPhotosDocRef(reportId, wsId) {
+    if (!this.db || !reportId) return null;
+    const id = wsId || this.getWorkspaceId();
+    const docName = 'report_photos_' + String(reportId).replace(/[^a-zA-Z0-9_-]/g, '');
+    if (id === 'primary') {
+      return this.db.collection('motocontrol_app').doc(docName);
+    }
+    return this.db.collection('motocontrol_workspaces').doc(id).collection('data').doc(docName);
+  },
+
+  async saveReportPhotos(reportId, photos) {
+    if (!reportId || !Array.isArray(photos) || photos.length === 0) return { success: true };
+    const cleanPhotos = photos.slice(0, 4).map(p => ({
+      dataUrl: String(p.dataUrl || ''),
+      name: String(p.name || 'foto.jpg'),
+      sizeKb: Number(p.sizeKb || 0)
+    })).filter(p => p.dataUrl.startsWith('data:image/'));
+    try {
+      localStorage.setItem('mc_rep_photos_' + reportId, JSON.stringify(cleanPhotos));
+    } catch (e) {}
+    const docRef = this._getReportPhotosDocRef(reportId);
+    if (this.isFirebaseActive && docRef) {
+      try {
+        await docRef.set({
+          reportId,
+          photos: cleanPhotos,
+          updatedAt: new Date().toISOString()
+        });
+      } catch (e) {
+        console.warn('Error saving report photos to Firestore:', e);
+      }
+    }
+    return { success: true, count: cleanPhotos.length };
+  },
+
+  async getReportPhotos(reportId) {
+    if (!reportId) return [];
+    const docRef = this._getReportPhotosDocRef(reportId);
+    if (this.isFirebaseActive && docRef) {
+      try {
+        const snap = await docRef.get();
+        if (snap.exists) {
+          const d = snap.data() || {};
+          if (Array.isArray(d.photos)) {
+            try { localStorage.setItem('mc_rep_photos_' + reportId, JSON.stringify(d.photos)); } catch (e) {}
+            return d.photos;
+          }
+        }
+      } catch (e) {
+        console.warn('Error loading report photos from Firestore:', e);
+      }
+    }
+    try {
+      const raw = localStorage.getItem('mc_rep_photos_' + reportId);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch (e) {}
+    return [];
+  },
+
+  async deleteReportPhotos(reportId) {
+    if (!reportId) return;
+    try { localStorage.removeItem('mc_rep_photos_' + reportId); } catch (e) {}
+    const docRef = this._getReportPhotosDocRef(reportId);
+    if (this.isFirebaseActive && docRef) {
+      try { await docRef.delete(); } catch (e) {}
+    }
+  },
+
+  addEquipmentReport({ plate, driver, date, items, parentReportCode = '', notes = '', photoCount = 0 }) {
     const chk = this.canDo('create');
     if (!chk.ok) return { success: false, message: chk.message };
     const data = this.getCleanData();
@@ -1846,6 +1917,7 @@ window.MotoData = {
       notes: String(notes || '').trim(),
       parentReportCode: String(parentReportCode || '').trim(),
       linkedOrderIds: [],
+      photoCount: Number(photoCount || 0),
       status: validItems.every(it => it.solved) ? 'closed' : 'open',
       items: validItems,
       createdBy: actor.name,
@@ -1956,6 +2028,7 @@ window.MotoData = {
     const prevLen = (data.equipmentReports || []).length;
     data.equipmentReports = (data.equipmentReports || []).filter(r => r.id !== reportId);
     if (data.equipmentReports.length === prevLen) return { success: false, message: 'Reporte no encontrado.' };
+    this.deleteReportPhotos(reportId);
     this.logAudit('Eliminación', 'Reportes', `Eliminó reporte ${target ? target.code : reportId}`, true);
     this.persist();
     return { success: true };
